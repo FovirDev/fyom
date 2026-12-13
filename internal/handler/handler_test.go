@@ -132,6 +132,9 @@ func setupAdminMediaTestRouter(t *testing.T) (*repository.DB, *repository.MediaR
 		r.Use(middleware.AuthMiddleware("test-secret"))
 		r.Use(middleware.RequireAdmin)
 		r.Get("/media", adminHandler.ListMedia)
+		r.Delete("/media/{id}", adminHandler.DeleteMedia)
+		r.Get("/media/missing", adminHandler.ListMissing)
+		r.Delete("/media/missing", adminHandler.DeleteMissing)
 	})
 	return db, mediaRepo, r
 }
@@ -407,6 +410,218 @@ func TestAdminListMedia_WithRealImportedData_NoLongerReturnsEmpty(t *testing.T) 
 	assert.NotEmpty(t, resp.Data.Items[0].RootPath)
 	assert.NotEmpty(t, resp.Data.Items[0].PrimaryPath)
 	assert.NotEmpty(t, resp.Data.Items[0].NFOPath)
+}
+
+// seedAdminMediaItem creates an item with a controlled created_at so
+// ListMedia ordering assertions are deterministic (Create stamps now).
+func seedAdminMediaItem(t *testing.T, db *repository.DB, repo *repository.MediaRepository, item *model.MediaItem, createdAt string) {
+	t.Helper()
+	require.NoError(t, repo.Create(context.Background(), item))
+	_, err := db.ExecContext(context.Background(), "UPDATE media_items SET created_at = ? WHERE id = ?", createdAt, item.ID)
+	require.NoError(t, err)
+}
+
+func newAdminMediaItem(id, typ, title string) *model.MediaItem {
+	return &model.MediaItem{
+		ID:             id,
+		Type:           typ,
+		Title:          title,
+		SortTitle:      title,
+		FilePath:       "/media/" + id + ".mkv",
+		RootPath:       "/media/" + id,
+		PrimaryPath:    "/media/" + id + ".mkv",
+		MetadataSource: "nfo",
+		ProviderID:     "local",
+		LibraryID:      "lib-1",
+		Status:         "available",
+	}
+}
+
+func getAdminMedia(t *testing.T, _ *repository.DB, router http.Handler, path string) (int, []adminMediaItem, int, int, int) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req, err := http.NewRequest("GET", "/api/v1/admin/media?"+path, nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+makeTestTokenWithRole("test-secret", "admin"))
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		return w.Code, nil, 0, 0, 0
+	}
+	var resp struct {
+		Code int `json:"code"`
+		Data struct {
+			Items      []adminMediaItem `json:"items"`
+			Total      int              `json:"total"`
+			Page       int              `json:"page"`
+			Limit      int              `json:"limit"`
+			TotalPages int              `json:"total_pages"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Equal(t, 0, resp.Code)
+	require.NotNil(t, resp.Data.Items, "items must encode as [] not null")
+	return w.Code, resp.Data.Items, resp.Data.Total, resp.Data.Limit, resp.Data.TotalPages
+}
+
+func TestAdminListMedia_GroupsEpisodesUnderShowAcrossPages(t *testing.T) {
+	db, repo, router := setupAdminMediaTestRouter(t)
+
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("show-1", "show", "Grouped Show"), "2024-01-01T00:00:00Z")
+	ep2 := newAdminMediaItem("ep-2", "episode", "Second")
+	ep2.ParentID, ep2.Season, ep2.Episode = "show-1", repository.IntPtr(1), repository.IntPtr(2)
+	seedAdminMediaItem(t, db, repo, ep2, "2024-01-02T00:00:00Z")
+	ep1 := newAdminMediaItem("ep-1", "episode", "First")
+	ep1.ParentID, ep1.Season, ep1.Episode = "show-1", repository.IntPtr(1), repository.IntPtr(1)
+	seedAdminMediaItem(t, db, repo, ep1, "2024-01-03T00:00:00Z")
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("movie-1", "movie", "Some Movie"), "2024-01-04T00:00:00Z")
+	orphan := newAdminMediaItem("ep-orphan", "episode", "Orphan Episode")
+	seedAdminMediaItem(t, db, repo, orphan, "2024-01-05T00:00:00Z")
+
+	// Roots are movie, orphan episode, show: episodes of show-1 must not
+	// consume page slots even though they were created after the show.
+	code, items, total, _, totalPages := getAdminMedia(t, db, router, "limit=2&page=1&sort=created_at_desc")
+	require.Equal(t, 200, code)
+	assert.Equal(t, 3, total)
+	assert.Equal(t, 2, totalPages)
+	require.Len(t, items, 2)
+	assert.Equal(t, "ep-orphan", items[0].ID)
+	assert.Equal(t, "movie-1", items[1].ID)
+
+	code, items, total, _, _ = getAdminMedia(t, db, router, "limit=2&page=2&sort=created_at_desc")
+	require.Equal(t, 200, code)
+	assert.Equal(t, 3, total)
+	require.Len(t, items, 1)
+	show := items[0]
+	assert.Equal(t, "show-1", show.ID)
+	assert.Equal(t, 2, show.EpisodeCount)
+	require.Len(t, show.Episodes, 2)
+	// Episodes attach in season/episode order, not creation order.
+	assert.Equal(t, "ep-1", show.Episodes[0].ID)
+	assert.Equal(t, "ep-2", show.Episodes[1].ID)
+}
+
+func TestAdminListMedia_EpisodeModeIsFlatWithParentTitle(t *testing.T) {
+	db, repo, router := setupAdminMediaTestRouter(t)
+
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("show-1", "show", "Parent Show"), "2024-01-01T00:00:00Z")
+	ep := newAdminMediaItem("ep-1", "episode", "Child Episode")
+	ep.ParentID, ep.Season, ep.Episode = "show-1", repository.IntPtr(2), repository.IntPtr(3)
+	seedAdminMediaItem(t, db, repo, ep, "2024-01-02T00:00:00Z")
+
+	code, items, total, _, _ := getAdminMedia(t, db, router, "type=episode&limit=20")
+	require.Equal(t, 200, code)
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, "episode", items[0].Type)
+	assert.Equal(t, "Parent Show", items[0].ParentTitle)
+	assert.Equal(t, 0, items[0].EpisodeCount)
+	assert.Empty(t, items[0].Episodes)
+}
+
+func TestAdminListMedia_SearchMatchesEpisodesAndEscapesWildcards(t *testing.T) {
+	db, repo, router := setupAdminMediaTestRouter(t)
+
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("show-1", "show", "Alpha Show"), "2024-01-01T00:00:00Z")
+	ep1 := newAdminMediaItem("ep-1", "episode", "Alpha Pilot")
+	ep1.ParentID, ep1.Season, ep1.Episode = "show-1", repository.IntPtr(1), repository.IntPtr(1)
+	seedAdminMediaItem(t, db, repo, ep1, "2024-01-02T00:00:00Z")
+	ep2 := newAdminMediaItem("ep-2", "episode", "Beta Finale")
+	ep2.ParentID, ep2.Season, ep2.Episode = "show-1", repository.IntPtr(1), repository.IntPtr(2)
+	seedAdminMediaItem(t, db, repo, ep2, "2024-01-03T00:00:00Z")
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("movie-pct", "movie", "100% Real"), "2024-01-04T00:00:00Z")
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("movie-plain", "movie", "Other Film"), "2024-01-05T00:00:00Z")
+
+	// Episode-title search surfaces the parent show with only the match.
+	code, items, total, _, _ := getAdminMedia(t, db, router, "q=Beta&limit=20")
+	require.Equal(t, 200, code)
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, "show-1", items[0].ID)
+	assert.Equal(t, 1, items[0].EpisodeCount)
+	require.Len(t, items[0].Episodes, 1)
+	assert.Equal(t, "ep-2", items[0].Episodes[0].ID)
+
+	// Show-title search attaches all episodes.
+	_, items, total, _, _ = getAdminMedia(t, db, router, "q=Alpha&limit=20")
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, 2, items[0].EpisodeCount)
+
+	// % and _ are literals, not LIKE wildcards.
+	_, items, total, _, _ = getAdminMedia(t, db, router, "q=%25&limit=20")
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, "movie-pct", items[0].ID)
+
+	_, items, total, _, _ = getAdminMedia(t, db, router, "q=_&limit=20")
+	assert.Equal(t, 0, total)
+	assert.Empty(t, items)
+}
+
+func TestAdminListMedia_ValidationLimitClampAndTitleSort(t *testing.T) {
+	db, repo, router := setupAdminMediaTestRouter(t)
+
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("movie-z", "movie", "Zulu"), "2024-01-01T00:00:00Z")
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("movie-a", "movie", "alpha"), "2024-01-02T00:00:00Z")
+
+	for _, path := range []string{"type=bogus", "sort=bogus", "page=abc", "page=0", "limit=abc", "limit=-1"} {
+		code, _, _, _, _ := getAdminMedia(t, db, router, path)
+		assert.Equal(t, http.StatusBadRequest, code, "path %s", path)
+	}
+
+	code, _, _, limit, _ := getAdminMedia(t, db, router, "limit=500")
+	require.Equal(t, 200, code)
+	assert.Equal(t, 100, limit)
+
+	_, items, _, _, _ := getAdminMedia(t, db, router, "sort=title_asc&limit=20")
+	require.Len(t, items, 2)
+	assert.Equal(t, "movie-a", items[0].ID)
+	assert.Equal(t, "movie-z", items[1].ID)
+}
+
+func TestAdminDeleteMedia_RemovesWatchProgress(t *testing.T) {
+	db, repo, router := setupAdminMediaTestRouter(t)
+	ctx := context.Background()
+
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("movie-1", "movie", "Watched Movie"), "2024-01-01T00:00:00Z")
+	seedAdminMediaItem(t, db, repo, newAdminMediaItem("show-1", "show", "Watched Show"), "2024-01-02T00:00:00Z")
+	ep := newAdminMediaItem("ep-1", "episode", "Watched Episode")
+	ep.ParentID, ep.Season, ep.Episode = "show-1", repository.IntPtr(1), repository.IntPtr(1)
+	seedAdminMediaItem(t, db, repo, ep, "2024-01-03T00:00:00Z")
+
+	for _, id := range []string{"movie-1", "ep-1", "show-1"} {
+		_, err := db.ExecContext(ctx, "INSERT INTO watch_progress (user_id, media_item_id, position, duration, finished, updated_at) VALUES ('test-user-id', ?, 10, 100, 0, '2024-01-04T00:00:00Z')", id)
+		require.NoError(t, err)
+	}
+
+	delete := func(id string) int {
+		w := httptest.NewRecorder()
+		req, err := http.NewRequest(http.MethodDelete, "/api/v1/admin/media/"+id, nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+makeTestTokenWithRole("test-secret", "admin"))
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+	progressCount := func(id string) int {
+		var n int
+		require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM watch_progress WHERE media_item_id = ?", id).Scan(&n))
+		return n
+	}
+
+	// watch_progress has no ON DELETE CASCADE: a single delete must
+	// clean it up or the FK constraint rejects the delete outright.
+	assert.Equal(t, http.StatusNoContent, delete("movie-1"))
+	assert.Equal(t, 0, progressCount("movie-1"))
+	got, err := repo.Get(ctx, "movie-1")
+	require.NoError(t, err)
+	assert.Nil(t, got)
+
+	assert.Equal(t, http.StatusNoContent, delete("ep-1"))
+	assert.Equal(t, 0, progressCount("ep-1"))
+
+	assert.Equal(t, http.StatusNoContent, delete("show-1"))
+	assert.Equal(t, 0, progressCount("show-1"))
 }
 
 func TestAdminRequest_WithTokenForDeletedOrMissingUser_IsRejected(t *testing.T) {

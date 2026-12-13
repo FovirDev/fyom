@@ -630,11 +630,25 @@ func (r *MediaRepository) FindByRootPath(ctx context.Context, libraryID, rootPat
 	return id, nil
 }
 
-// Delete removes a media item by ID.
+// Delete removes a media item by ID. Watch progress is deleted in the
+// same transaction: watch_progress.media_item_id has no ON DELETE
+// CASCADE, so leaving those rows behind would make this delete fail
+// with an FK constraint error (or orphan the progress).
 func (r *MediaRepository) Delete(ctx context.Context, id string) error {
 	return WithSQLiteBusyRetry(ctx, func() error {
-		_, err := r.db.ExecContext(ctx, "DELETE FROM media_items WHERE id = ?", id)
-		return err
+		tx, err := r.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		if _, err := tx.ExecContext(ctx, "DELETE FROM watch_progress WHERE media_item_id = ?", id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM media_items WHERE id = ?", id); err != nil {
+			return err
+		}
+		return tx.Commit()
 	})
 }
 

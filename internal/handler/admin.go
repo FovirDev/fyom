@@ -191,31 +191,114 @@ func validateOIDCSetting(key, value string) string {
 	return ""
 }
 
-// ListMedia returns a paginated, searchable list of all media items (admin).
+// adminMediaItem is the ListMedia wire shape: the flat media item plus,
+// for shows, the episodes attached server-side so the paginated page
+// never splits a show from its episodes. parent_title is set for
+// episodes so flat (episode-filter) listings can name their show.
+type adminMediaItem struct {
+	model.MediaItem
+	EpisodeCount int               `json:"episode_count"`
+	Episodes     []model.MediaItem `json:"episodes"`
+	ParentTitle  string            `json:"parent_title,omitempty"`
+}
+
+// escapeLikePattern escapes a literal search string for use inside a
+// LIKE pattern with ESCAPE '\', so user-typed %/_ match literally
+// instead of acting as wildcards.
+func escapeLikePattern(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+func adminTitleMatches(item model.MediaItem, qLower string) bool {
+	return strings.Contains(strings.ToLower(item.Title), qLower) ||
+		strings.Contains(strings.ToLower(item.SortTitle), qLower)
+}
+
+// ListMedia returns a paginated, searchable list of media items (admin).
+//
+// Pagination is group-aware except in episode mode: a page holds up to
+// limit roots (movies, shows, and orphan episodes whose parent show is
+// missing), and each show carries its episodes nested in `episodes`.
+// Episode mode (type=episode) paginates episodes flat. `total` counts
+// the paginated units (roots, or episodes in episode mode), so
+// total_pages = ceil(total/limit) always matches the page count.
 func (h *AdminHandler) ListMedia(w http.ResponseWriter, r *http.Request) {
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if page < 1 {
-		page = 1
+	query := r.URL.Query()
+
+	page := 1
+	if raw := query.Get("page"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			response.ErrorCode(w, http.StatusBadRequest, errors.CodeBadRequest, "")
+			return
+		}
+		page = v
 	}
-	if limit < 1 || limit > 100 {
-		limit = 20
+	limit := 20
+	if raw := query.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			response.ErrorCode(w, http.StatusBadRequest, errors.CodeBadRequest, "")
+			return
+		}
+		limit = min(v, 100)
 	}
-	q := r.URL.Query().Get("q")
-	mediaType := r.URL.Query().Get("type")
-	libraryID := r.URL.Query().Get("library_id")
-	sort := r.URL.Query().Get("sort")
+
+	q := strings.TrimSpace(query.Get("q"))
+	mediaType := query.Get("type")
+	switch mediaType {
+	case "", "movie", "show", "episode":
+	default:
+		response.ErrorCode(w, http.StatusBadRequest, errors.CodeTypeInvalid, "")
+		return
+	}
+	libraryID := query.Get("library_id")
+
+	// Every ordering ends in id ASC so equal timestamps/titles cannot
+	// shift rows between pages. Both created_desc and the legacy
+	// created_at_desc spelling are accepted.
+	sort := query.Get("sort")
 	if sort == "" {
 		sort = "created_desc"
 	}
+	orderBy, ok := map[string]string{
+		"created_desc":    "created_at DESC, id ASC",
+		"created_at_desc": "created_at DESC, id ASC",
+		"created_asc":     "created_at ASC, id ASC",
+		"created_at_asc":  "created_at ASC, id ASC",
+		"title_asc":       "COALESCE(NULLIF(sort_title, ''), title) COLLATE NOCASE ASC, id ASC",
+		"title_desc":      "COALESCE(NULLIF(sort_title, ''), title) COLLATE NOCASE DESC, id ASC",
+	}[sort]
+	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, errors.CodeBadRequest, "")
+		return
+	}
+
+	grouped := mediaType != "episode"
 
 	var whereClauses []string
-	var whereArgs []interface{}
+	var whereArgs []any
 
+	if grouped {
+		// Roots only: episodes with an existing parent show ride along
+		// nested under that show instead of consuming page slots.
+		whereClauses = append(whereClauses, "(type IN ('movie', 'show') OR NOT EXISTS (SELECT 1 FROM media_items p WHERE p.id = media_items.parent_id AND p.type = 'show'))")
+	}
 	if q != "" {
-		pattern := "%" + q + "%"
-		whereClauses = append(whereClauses, "(title LIKE ? OR sort_title LIKE ?)")
+		pattern := "%" + escapeLikePattern(q) + "%"
+		clause := "(title LIKE ? ESCAPE '\\' OR sort_title LIKE ? ESCAPE '\\'"
 		whereArgs = append(whereArgs, pattern, pattern)
+		if grouped && mediaType != "movie" {
+			// A show also matches when any of its episodes matches.
+			clause += " OR EXISTS (SELECT 1 FROM media_items ep WHERE ep.parent_id = media_items.id AND ep.type = 'episode' AND (ep.title LIKE ? ESCAPE '\\' OR ep.sort_title LIKE ? ESCAPE '\\')"
+			whereArgs = append(whereArgs, pattern, pattern)
+			if libraryID != "" {
+				clause += " AND ep.library_id = ?"
+				whereArgs = append(whereArgs, libraryID)
+			}
+			clause += ")"
+		}
+		whereClauses = append(whereClauses, clause+")")
 	}
 	if mediaType != "" {
 		whereClauses = append(whereClauses, "type = ?")
@@ -226,19 +309,9 @@ func (h *AdminHandler) ListMedia(w http.ResponseWriter, r *http.Request) {
 		whereArgs = append(whereArgs, libraryID)
 	}
 
-	var where string
+	where := ""
 	if len(whereClauses) > 0 {
 		where = " WHERE " + strings.Join(whereClauses, " AND ")
-	}
-
-	orderBy := "created_at DESC"
-	switch sort {
-	case "title_asc":
-		orderBy = "title ASC"
-	case "title_desc":
-		orderBy = "title DESC"
-	case "created_asc":
-		orderBy = "created_at ASC"
 	}
 
 	var total int
@@ -257,24 +330,159 @@ func (h *AdminHandler) ListMedia(w http.ResponseWriter, r *http.Request) {
 		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
 		return
 	}
+
+	items, err := repository.ScanMediaItemRows(rows)
+	// Close before follow-up queries: the pool may hold a single
+	// connection, which the open rows would otherwise block.
+	if cerr := rows.Close(); cerr != nil {
+		slog.Warn("failed to close rows", "error", cerr)
+	}
+	if err != nil {
+		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
+		return
+	}
+	if items == nil {
+		items = []model.MediaItem{}
+	}
+
+	result := make([]adminMediaItem, 0, len(items))
+	for _, item := range items {
+		result = append(result, adminMediaItem{MediaItem: item, Episodes: []model.MediaItem{}})
+	}
+
+	if grouped {
+		if err := h.attachAdminEpisodes(r, result, q, libraryID); err != nil {
+			response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
+			return
+		}
+	}
+	if err := h.attachAdminParentTitles(r, result); err != nil {
+		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
+		return
+	}
+
+	totalPages := 0
+	if total > 0 {
+		totalPages = (total + limit - 1) / limit
+	}
+	response.Success(w, map[string]interface{}{
+		"items":       result,
+		"total":       total,
+		"page":        page,
+		"limit":       limit,
+		"total_pages": totalPages,
+	})
+}
+
+// attachAdminEpisodes fills each show in result with its episodes in
+// season/episode order. When a search query matched the show only via
+// an episode, only the matching episodes are attached.
+func (h *AdminHandler) attachAdminEpisodes(r *http.Request, result []adminMediaItem, q, libraryID string) error {
+	showIdx := map[string]int{}
+	for i := range result {
+		if result[i].Type == "show" {
+			showIdx[result[i].ID] = i
+		}
+	}
+	if len(showIdx) == 0 {
+		return nil
+	}
+
+	ids := make([]string, 0, len(showIdx))
+	for id := range showIdx {
+		ids = append(ids, id)
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+
+	epQuery := "SELECT " + repository.MediaColumns + " FROM media_items WHERE type = 'episode' AND parent_id IN (" + strings.Join(placeholders, ",") + ")"
+	if libraryID != "" {
+		epQuery += " AND library_id = ?"
+		args = append(args, libraryID)
+	}
+	epQuery += " ORDER BY parent_id ASC, season ASC, episode ASC, created_at ASC, id ASC"
+
+	rows, err := h.db.QueryContext(r.Context(), epQuery, args...)
+	if err != nil {
+		return err
+	}
+	episodes, err := repository.ScanMediaItemRows(rows)
+	if cerr := rows.Close(); cerr != nil {
+		slog.Warn("failed to close rows", "error", cerr)
+	}
+	if err != nil {
+		return err
+	}
+
+	qLower := strings.ToLower(q)
+	for _, ep := range episodes {
+		i, ok := showIdx[ep.ParentID]
+		if !ok {
+			continue
+		}
+		if q != "" && !adminTitleMatches(result[i].MediaItem, qLower) && !adminTitleMatches(ep, qLower) {
+			continue
+		}
+		result[i].Episodes = append(result[i].Episodes, ep)
+	}
+	for i := range result {
+		result[i].EpisodeCount = len(result[i].Episodes)
+	}
+	return nil
+}
+
+// attachAdminParentTitles sets ParentTitle on episode rows from one
+// batched lookup.
+func (h *AdminHandler) attachAdminParentTitles(r *http.Request, result []adminMediaItem) error {
+	seen := map[string]bool{}
+	var parentIDs []string
+	for i := range result {
+		pid := result[i].ParentID
+		if result[i].Type != "episode" || pid == "" || seen[pid] {
+			continue
+		}
+		seen[pid] = true
+		parentIDs = append(parentIDs, pid)
+	}
+	if len(parentIDs) == 0 {
+		return nil
+	}
+
+	placeholders := make([]string, len(parentIDs))
+	args := make([]any, len(parentIDs))
+	for i, id := range parentIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := h.db.QueryContext(r.Context(), "SELECT id, title FROM media_items WHERE id IN ("+strings.Join(placeholders, ",")+")", args...)
+	if err != nil {
+		return err
+	}
 	defer func() {
 		if cerr := rows.Close(); cerr != nil {
 			slog.Warn("failed to close rows", "error", cerr)
 		}
 	}()
 
-	items, err := repository.ScanMediaItemRows(rows)
-	if err != nil {
-		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
-		return
+	titles := map[string]string{}
+	for rows.Next() {
+		var id, title string
+		if err := rows.Scan(&id, &title); err != nil {
+			return err
+		}
+		titles[id] = title
 	}
-
-	response.Success(w, map[string]interface{}{
-		"items": items,
-		"total": total,
-		"page":  page,
-		"limit": limit,
-	})
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range result {
+		result[i].ParentTitle = titles[result[i].ParentID]
+	}
+	return nil
 }
 
 // DeleteMedia deletes a single media item. Shows cascade to episodes.
