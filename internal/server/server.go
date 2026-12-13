@@ -98,7 +98,7 @@ func New(
 	libPermRepo := repository.NewLibraryPermissionRepository(db)
 	statusRepo := repository.NewUserMediaStatusRepository(db)
 
-	signer := presign.NewSigner(cfg.Auth.JWTSecret, 3600)
+	signer := presign.NewSigner(cfg.Auth.JWTSecret, int64(cfg.Auth.PresignExpiry)*3600)
 
 	reg := provider.NewRegistry()
 	reg.Register(provider.NewLocalProvider(signer))

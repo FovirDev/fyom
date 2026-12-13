@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	defaultExpirySeconds    int64 = 3600
+	defaultExpirySeconds    int64 = 86400 // 24h
 	defaultClockSkewSeconds int64 = 30
 )
 

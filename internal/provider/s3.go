@@ -14,12 +14,12 @@ import (
 	"github.com/fyom/fyom/internal/model"
 )
 
-// streamURLTTL is the lifetime of a presigned stream URL.
-// Kept short because stream URLs may be shared or logged.
-const streamURLTTL = 1 * time.Hour
+// streamURLTTL is the default lifetime of a presigned stream URL,
+// matching the local provider's presign expiry (24h).
+const streamURLTTL = 24 * time.Hour
 
 // streamTTL resolves the presigned stream URL lifetime: the configured
-// sign_url_expire (hours) when set, otherwise the 1h default.
+// sign_url_expire (hours) when set, otherwise the 24h default.
 func (p *S3Provider) streamTTL() time.Duration {
 	if p.cfg.SignURLExpire > 0 {
 		return time.Duration(p.cfg.SignURLExpire) * time.Hour
