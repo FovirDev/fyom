@@ -8,6 +8,7 @@
 
   outputs =
     {
+      self,
       nixpkgs,
       flake-utils,
       ...
@@ -257,7 +258,10 @@
         '';
       in
       {
-        packages = { };
+        packages = {
+          fyom = pkgs.callPackage ./nix/package.nix { source = self; };
+          default = pkgs.callPackage ./nix/package.nix { source = self; };
+        };
 
         devShells.default = pkgs.mkShell {
           packages = commonPackages ++ linuxTooling ++ linuxPackages ++ darwinPackages;
@@ -282,5 +286,9 @@
 
         formatter = pkgs.nixfmt;
       }
-    );
+    )
+    // {
+      overlays.default = import ./nix/overlay.nix;
+      nixosModules.default = import ./nix/options.nix;
+    };
 }
