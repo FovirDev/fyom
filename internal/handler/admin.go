@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -588,9 +589,10 @@ func (h *AdminHandler) ListMissing(w http.ResponseWriter, r *http.Request) {
 	if page < 1 {
 		page = 1
 	}
-	if limit < 1 || limit > 100 {
+	if limit < 1 {
 		limit = 20
 	}
+	limit = min(limit, 100)
 	libraryID := r.URL.Query().Get("library_id")
 	query := "SELECT " + repository.MediaColumns + " FROM media_items WHERE status = 'missing'"
 	var args []interface{}
@@ -598,7 +600,7 @@ func (h *AdminHandler) ListMissing(w http.ResponseWriter, r *http.Request) {
 		query += " AND library_id = ?"
 		args = append(args, libraryID)
 	}
-	query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+	query += " ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?"
 	args = append(args, limit, (page-1)*limit)
 
 	rows, err := h.db.QueryContext(r.Context(), query, args...)
@@ -616,6 +618,9 @@ func (h *AdminHandler) ListMissing(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
 		return
+	}
+	if items == nil {
+		items = []model.MediaItem{}
 	}
 
 	var total int
@@ -643,7 +648,13 @@ func (h *AdminHandler) DeleteMissing(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		LibraryID string `json:"library_id"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	// A malformed body must not degrade into "delete missing items in
+	// every library": reject anything that is not an empty body or a
+	// valid JSON object.
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
+		response.ErrorCode(w, http.StatusBadRequest, errors.CodeInvalidJSON, "")
+		return
+	}
 
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -677,6 +688,14 @@ func (h *AdminHandler) DeleteMissing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
+		return
+	}
+	// Release the query rows before writing on the same transaction.
+	if cerr := rows.Close(); cerr != nil {
+		slog.Warn("rows.Close failed", "error", cerr)
 	}
 
 	if len(ids) == 0 {

@@ -884,11 +884,20 @@ func (h *MediaHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, ok := h.getAccessibleMediaItem(w, r, id); !ok {
+	item, ok := h.getAccessibleMediaItem(w, r, id)
+	if !ok {
 		return
 	}
 
-	if err := h.repo.Delete(r.Context(), id); err != nil {
+	// Shows must go through the cascade: a single-row delete would
+	// violate the episodes' parent_id FK and fail outright.
+	var err error
+	if item.Type == "show" {
+		err = h.repo.DeleteShowWithEpisodes(r.Context(), id)
+	} else {
+		err = h.repo.Delete(r.Context(), id)
+	}
+	if err != nil {
 		h.logger.Error("failed to delete media item", "media_id", id, "err", err)
 		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
 		return
