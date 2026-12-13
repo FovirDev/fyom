@@ -72,14 +72,24 @@ func Run(opts RunOptions) error {
 		dbSource = "env"
 	}
 
-	// If still empty (no flag, no env, no config file), default to <binary-dir>/fyom.db.
+	// If still empty (no flag, no env, no config file), default to
+	// <binary-dir>/fyom.db — unless that directory is not writable
+	// (e.g. a nix store path), in which case fall back to the working
+	// directory instead of failing to open the database.
 	if dbPath == "" {
 		exePath, exeErr := os.Executable()
 		if exeErr != nil {
 			return fmt.Errorf("get executable path: %w", exeErr)
 		}
-		dbPath = filepath.Join(filepath.Dir(exePath), "fyom.db")
-		dbSource = "default-binary-dir"
+		cwd, err := os.Getwd()
+		if err != nil {
+			cwd = filepath.Dir(exePath)
+		}
+		dbPath, dbSource = resolveDefaultDBPath(filepath.Dir(exePath), cwd, isWritableDir)
+		if dbSource == "default-cwd-fallback" {
+			slog.Warn("default database directory is not writable; falling back to the working directory",
+				"binary_dir", filepath.Dir(exePath), "db_path", dbPath)
+		}
 	}
 
 	// Ensure parent directory exists.
@@ -133,4 +143,24 @@ func Run(opts RunOptions) error {
 	}
 
 	return srv.Run()
+}
+
+// resolveDefaultDBPath picks the implicit database location: next to the
+// executable when writable, otherwise the working directory.
+func resolveDefaultDBPath(exeDir, cwd string, isWritable func(string) bool) (string, string) {
+	if isWritable(exeDir) {
+		return filepath.Join(exeDir, "fyom.db"), "default-binary-dir"
+	}
+	return filepath.Join(cwd, "fyom.db"), "default-cwd-fallback"
+}
+
+func isWritableDir(dir string) bool {
+	probe, err := os.CreateTemp(dir, ".fyom-write-check-*")
+	if err != nil {
+		return false
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	_ = os.Remove(name)
+	return true
 }
