@@ -48,7 +48,11 @@
             :disabled="deletingId === item.id || deleting"
             @click="deleteSingle(item)"
           >
-            {{ deletingId === item.id ? $t('admin.missing.removing') : $t('admin.missing.removeButton') }}
+            {{
+              deletingId === item.id
+                ? $t('admin.missing.removing')
+                : $t('admin.missing.removeButton')
+            }}
           </button>
         </div>
       </div>
@@ -122,13 +126,16 @@ async function fetchMissing(): Promise<void> {
   error.value = '';
 
   try {
-    const params: Record<string, string> = {};
+    const query: Record<string, string> = {};
     if (libraryFilter.value) {
-      params.library_id = libraryFilter.value;
+      query.library_id = libraryFilter.value;
     }
 
+    // authRequest speaks `query`/`body`, not axios-style `params`/`data`:
+    // those keys are dropped by the wrapper, which silently disabled
+    // the library filter here and the delete scope below.
     const res = await authRequest.get<ApiEnvelope<MissingItemsResponse>>('/admin/media/missing', {
-      params,
+      query,
     });
 
     items.value = res.data.data?.items || [];
@@ -180,7 +187,7 @@ async function deleteAllMissing(): Promise<void> {
 
     const res = await authRequest.delete<ApiEnvelope<DeleteAllMissingResponse>>(
       '/admin/media/missing',
-      { data: body }
+      { body }
     );
 
     const deletedCount = res.data.data?.deleted_count || 0;
