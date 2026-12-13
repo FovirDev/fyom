@@ -1253,6 +1253,14 @@ errors), `web/src/main.ts`, `web/index.html`, `pkg/response/response.go`,
       ReXt undecodable in Chrome/Linux WebCodecs); fyom does not
       transcode by design, so such files surface a playback error
       in-browser — desktop mitigates via the external-player fallback
+- [ ] **Known upstream limitation: pitch-shifted trick-play audio
+      (fix in flight)** — `@aimessoft/liberika-web` ≤ 0.3.9 applies
+      playback rate through Web Audio resampling, so non-1× rates
+      shift pitch. A pitch-preserving fix (SoundTouch tempo in the
+      worker, +36 KB on `media.wasm`) is implemented in
+      fyom-org/fork-liberika and verified there (440 Hz tempo test +
+      browser regression); fyom picks it up by bumping the dependency
+      once the fixed release is published — no fyom UI/API change
 - [x] **Liberika in the MyGo desktop shell verified infeasible on
       Linux WebKitGTK (2026-12-11)** - in-page WASM playback does not
       work there; browser playback is unaffected
