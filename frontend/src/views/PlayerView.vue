@@ -426,7 +426,18 @@ import {
 import type { ExternalSubtitle } from '@/api/library';
 import { resolveResourceUrl } from '@/lib/runtime/resource';
 import { pickDefaultExternalSubtitle } from '@/lib/player/externalSubtitle';
-import { probePlaybackCapability, probeWebGL2InWorker, type MissingCapability } from '@/lib/player/capability';
+import {
+  probePlaybackCapability,
+  probeWebGL2InWorker,
+  type MissingCapability,
+} from '@/lib/player/capability';
+import {
+  enterFullscreen,
+  exitFullscreen,
+  fullscreenElement,
+  lockLandscapeOnCoarsePointer,
+  unlockOrientation,
+} from '@/lib/player/fullscreen';
 import { isDesktopMode } from '@/lib/runtime/env';
 import { useUserStore } from '@/stores/user';
 
@@ -1018,10 +1029,14 @@ async function toggleFullscreen(): Promise<void> {
   if (!shell) return;
 
   try {
-    if (document.fullscreenElement === shell) {
-      await document.exitFullscreen();
+    if (fullscreenElement() === shell) {
+      await exitFullscreen();
     } else {
-      await shell.requestFullscreen();
+      await enterFullscreen(shell);
+      // Fullscreen alone stays in the current orientation on handhelds;
+      // lock landscape (best-effort: unsupported on iOS, rejected when
+      // the system rotation is locked).
+      await lockLandscapeOnCoarsePointer();
     }
   } catch (err) {
     reportControlFailure(err);
@@ -1029,7 +1044,9 @@ async function toggleFullscreen(): Promise<void> {
 }
 
 function onFullscreenChange(): void {
-  isFullscreen.value = document.fullscreenElement === playerShellEl.value;
+  const wasFullscreen = isFullscreen.value;
+  isFullscreen.value = fullscreenElement() === playerShellEl.value;
+  if (wasFullscreen && !isFullscreen.value) unlockOrientation();
 }
 
 async function setRateFromInput(event: Event): Promise<void> {
