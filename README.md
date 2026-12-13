@@ -95,7 +95,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 - Multiple versions of the same movie (Jellyfin-style) with a version picker on detail/play pages
 
 **Playback**
-- Liberika (WASM) in-browser player: raw MKV via FFmpeg WASM demux + WebCodecs decode, ASS subtitles/fonts via libass (serve/browser modes)
+- Liberika (WASM) in-browser player: raw MKV via FFmpeg WASM demux + WebCodecs decode, ASS subtitles/fonts via libass (serve/browser modes); pitch-preserving trick-play rates via SoundTouch tempo in the worker (`@fyom-org/liberika-web`, the fyom-org fork build of liberika)
 - Desktop external-player fallback: when the WebView lacks WebCodecs (e.g. Linux WebKitGTK) or the codec is unsupported, launch a detected native player (mpv/VLC-class) with the file path and saved resume position — desktop runtime only, never launched by a server host
 - Capability probe (Worker + OffscreenCanvas) diagnoses in-page playback support up front instead of failing mid-stream
 - Presigned URLs (HMAC-SHA256, path-bound signatures) — works with S3, local disk, CDN
@@ -340,7 +340,7 @@ contract (auth, admin, system). Highlights:
 | `GET` | `/media/external-players` | Detected external players (desktop runtime only; 404 in serve mode) |
 | `POST` | `/media/:id/external-play` | Launch external player at saved position (desktop runtime only) |
 | `GET` | `/media/:id/poster` · `/backdrop` · `/logo` | Poster / backdrop / logo (signed URL) |
-| `GET` | `/admin/*` | Stats, settings, libraries, permissions, providers (admin only) |
+| `GET` | `/admin/*` | Stats, media, settings, libraries, permissions, providers (admin only) |
 | `GET` | `/health` · `/version` (also `/healthz`, `/readyz`) | Health check / build info |
 
 ---
