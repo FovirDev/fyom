@@ -5,7 +5,7 @@
     "": {
       "name": "web",
       "dependencies": {
-        "@fyom-org/liberika-web": "0.3.11",
+        "@fyom-org/liberika-web": "0.3.12",
         "ofetch": "1.5.1",
         "pinia": "^4.1.0",
         "vue": "^3.5.47",
@@ -126,7 +126,7 @@
 
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
 
-    "@fyom-org/liberika-web": ["@fyom-org/liberika-web@0.3.11", "", {}, "sha512-gJIw9Eq0Kng/cz1alzpeqGWNy1uDFmmv2ts5IGk5Sp4B8B0HBvCYTDuK6Qe5EPLNLtBz2pa/7AazpT747XyZQg=="],
+    "@fyom-org/liberika-web": ["@fyom-org/liberika-web@0.3.12", "", {}, "sha512-KaQ9HyCOP4Y4jj3UIMZIg9BW+iMoRSvRgRaueErmBl3ZMgbqkcJZxUEA25rpg4N41suReTbkONn0l6XrzZMxvQ=="],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 
