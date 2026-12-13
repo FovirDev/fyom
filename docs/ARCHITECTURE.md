@@ -67,9 +67,10 @@ the CLI cannot select them and desktop mode does not use them.
 | Language       | Go 1.27.3                           | Single binary, fast, great stdlib              |
 | HTTP Framework | Chi v5                              | Lightweight, stdlib-compatible, composable     |
 | Frontend       | Vue 3 + Vite 8 + TypeScript         | Lightweight, great DX, easy to embed           |
-| Desktop Shell  | MyGo v1.0.0-beta.9 (pure Go, no cgo) | System WebView via `mygo://` protocol, window/tray |
+| Desktop Shell  | MyGo v1.0.0-beta.11 (pure Go, no cgo) | System WebView via `mygo://` protocol, window/tray |
+| In-page player | `@fyom-org/liberika-web` (fyom-org fork of liberika) | FFmpeg WASM demux + WebCodecs decode; SoundTouch tempo in the worker keeps pitch at trick-play rates |
 | Database       | SQLite via modernc.org/sqlite       | Zero-config, file-based, no CGO dependency     |
-| Migrations     | Embedded SQL runner (`migrations/`) | `0001`–`0020`, no external tooling required   |
+| Migrations     | Embedded SQL runner (`migrations/`) | `0001`–`0025`, no external tooling required   |
 | Config         | Koanf (defaults < YAML < env < flags) | Multi-source, struct-mapped; see §9           |
 | Object storage | AWS SDK Go v2 (S3)                  | Presigned URLs, CDN host replacement           |
 | Logging        | slog (stdlib)                       | Structured, performant                         |
@@ -198,7 +199,7 @@ See `registerAdminRoutes`.
 
 ## 7. Data Model
 
-Authoritative schema: `migrations/0001`–`0020` (embedded, applied by
+Authoritative schema: `migrations/0001`–`0025` (embedded, applied by
 `internal/repository`); Go types in `internal/model/models.go`. Core
 tables:
 
@@ -253,7 +254,7 @@ fyom/
 │   ├── presign/         # HMAC-SHA256 path-bound URL signer
 │   └── response/        # Standard API response envelope (error_code + message)
 ├── frontend/            # Vue 3 frontend (embed.go embeds dist/)
-├── migrations/          # Embedded SQL migrations 0001–0020
+├── migrations/          # Embedded SQL migrations 0001–0025
 ├── configs/             # fyom.yaml ONLY (see §9)
 ├── docs/                # This file, i18n, desktop-config, migration records
 ├── test/integration/    # Integration tests
