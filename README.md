@@ -238,7 +238,7 @@ Run fyom without installing it:
 nix run github:fyom-org/fyom
 ```
 
-Then visit <http://localhost:27402/> and register the first account (it automatically becomes admin). The server runs with default configuration in the current directory; set `FYOM_DATABASE_DB_PATH` (or other `FYOM_*` variables) to relocate data.
+Then visit <http://localhost:27402/> and register the first account (it automatically becomes admin). Data defaults to `./fyom.db` in the current directory when the binary directory is not writable (e.g. the Nix store); set `FYOM_DATABASE_DB_PATH` (or other `FYOM_*` variables) to relocate it.
 
 ### NixOS flake
 
