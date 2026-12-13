@@ -595,7 +595,7 @@ func TestAdminDeleteMedia_RemovesWatchProgress(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	delete := func(id string) int {
+	deleteMedia := func(id string) int {
 		w := httptest.NewRecorder()
 		req, err := http.NewRequest(http.MethodDelete, "/api/v1/admin/media/"+id, nil)
 		require.NoError(t, err)
@@ -611,16 +611,16 @@ func TestAdminDeleteMedia_RemovesWatchProgress(t *testing.T) {
 
 	// watch_progress has no ON DELETE CASCADE: a single delete must
 	// clean it up or the FK constraint rejects the delete outright.
-	assert.Equal(t, http.StatusNoContent, delete("movie-1"))
+	assert.Equal(t, http.StatusNoContent, deleteMedia("movie-1"))
 	assert.Equal(t, 0, progressCount("movie-1"))
 	got, err := repo.Get(ctx, "movie-1")
 	require.NoError(t, err)
 	assert.Nil(t, got)
 
-	assert.Equal(t, http.StatusNoContent, delete("ep-1"))
+	assert.Equal(t, http.StatusNoContent, deleteMedia("ep-1"))
 	assert.Equal(t, 0, progressCount("ep-1"))
 
-	assert.Equal(t, http.StatusNoContent, delete("show-1"))
+	assert.Equal(t, http.StatusNoContent, deleteMedia("show-1"))
 	assert.Equal(t, 0, progressCount("show-1"))
 }
 
