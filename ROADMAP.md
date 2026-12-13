@@ -1259,7 +1259,8 @@ errors), `web/src/main.ts`, `web/index.html`, `pkg/response/response.go`,
       (upstream limitation; fyom has no `@aimessoft` publish rights).
       The fix (SoundTouch tempo in the worker, +36 KB on `media.wasm`)
       ships in fyom-org/fork-liberika as `@fyom-org/liberika-web`
-      0.3.10; fyom depends on it — no player UI/API change
+      0.3.11 (butt-joined stretched blocks; tempo crackle fixed);
+      fyom depends on it — no player UI/API change
 - [x] **Liberika in the MyGo desktop shell verified infeasible on
       Linux WebKitGTK (2026-12-11)** - in-page WASM playback does not
       work there; browser playback is unaffected
