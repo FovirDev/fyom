@@ -414,7 +414,7 @@ import type {
   Player as LiberikaPlayer,
   PlayerStats,
   Track,
-} from '@aimessoft/liberika-web';
+} from '@fyom-org/liberika-web';
 import {
   getApiErrorMessage,
   getExternalSubtitleText,
@@ -600,7 +600,7 @@ async function initializeBrowserPlayback(): Promise<void> {
       return;
     }
 
-    const { AudioSession, Player } = await import('@aimessoft/liberika-web');
+    const { AudioSession, Player } = await import('@fyom-org/liberika-web');
     const audioSession = new AudioSession();
     const player = await Player.create({ canvas, audioSession });
     browserPlayer = player;
