@@ -78,7 +78,7 @@ tasks:
       - build
     cmds:
       - task: build:tarball
-        env:
+        vars:
           FYOM_VARIANT: desktop
 
   build:desktop:
@@ -111,7 +111,7 @@ tasks:
       - linux:build
     cmds:
       - task: build:tarball
-        env:
+        vars:
           FYOM_VARIANT: desktop
 
   package:linux:deb:
@@ -319,7 +319,7 @@ tasks:
         set -euo pipefail
 
         ver="{{.VERSION}}"
-        variant="${FYOM_VARIANT:-server}"
+        variant="{{default "server" .FYOM_VARIANT}}"
         arch="$(uname -m)"
         case "$arch" in
           x86_64|AMD64) arch="x64" ;;
@@ -676,7 +676,7 @@ tasks:
       - |
         set -eu
 
-        variant="${FYOM_VARIANT:-server}"
+        variant="{{default "server" .FYOM_VARIANT}}"
         ver="{{.VERSION}}"
         case "$variant" in
           server) binary="{{.BUILD_DIR}}/{{.BINARY_NAME}}"; bin_name="fyom" ;;
