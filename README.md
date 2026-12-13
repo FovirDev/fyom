@@ -260,6 +260,7 @@ auth:
   jwt_secret: "" # empty = auto-generated random secret persisted in the database on first startup
   token_expiry_hours: 24
   refresh_expiry_hours: 168
+  presign_expiry_hours: 24
 
 log:
   level: "info"

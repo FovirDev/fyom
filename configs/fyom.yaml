@@ -16,6 +16,7 @@ auth:
   jwt_secret: ""
   token_expiry_hours: 24
   refresh_expiry_hours: 168
+  presign_expiry_hours: 24 # media presigned URL lifetime (FYOM_AUTH_PRESIGN_EXPIRY_HOURS)
   oidc:
     enabled: false
     # issuer, client_id, client_secret (prefer FYOM_AUTH_OIDC_CLIENT_SECRET),

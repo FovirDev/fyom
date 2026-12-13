@@ -276,7 +276,8 @@ server:   { host: "0.0.0.0", port: 27402, mode: "release" }
 database: { db_path: "./data/fyom.db", max_open_conns: 25, max_idle_conns: 5,
             conn_max_lifetime_seconds: 300 }
 auth:     { jwt_secret: "",   # empty = resolved at startup, see below
-            token_expiry_hours: 24, refresh_expiry_hours: 168 }
+            token_expiry_hours: 24, refresh_expiry_hours: 168,
+            presign_expiry_hours: 24 }
 log:      { level: "info", format: "json" }
 ```
 
@@ -286,8 +287,9 @@ log:      { level: "info", format: "json" }
   < `FYOM_*` environment < CLI flags (`--db-path`, `--log-level`,
   `--log-format`) applied by `app.Run` / `app.NewDesktopRuntime` in
   both modes. Env names are the key path with underscores
-  (`FYOM_SERVER_PORT`, `FYOM_LOG_LEVEL`, `FYOM_AUTH_JWT_SECRET`,
-  `FYOM_AUTH_TOKEN_EXPIRY_HOURS`, `FYOM_DATABASE_DB_PATH`, … via
+  (  `FYOM_SERVER_PORT`, `FYOM_LOG_LEVEL`, `FYOM_AUTH_JWT_SECRET`,
+  `FYOM_AUTH_TOKEN_EXPIRY_HOURS`, `FYOM_AUTH_PRESIGN_EXPIRY_HOURS`,
+  `FYOM_DATABASE_DB_PATH`, … via
   `envKeyMap`); `FYOM_DB_PATH` is a documented alias for the db path
   and wins over `FYOM_DATABASE_DB_PATH` when both are set.
 - Empty `database.db_path` ⇒ `<binary-dir>/fyom.db`.
