@@ -230,6 +230,71 @@ docker run -d --name fyom -p 27402:27402 -v fyom-data:/app/data ghcr.io/fyom-org
 
 Data persists in the `/app/data` volume (SQLite at `/app/data/fyom.db`); open `http://localhost:27402/` and register the first account as admin. Release tags also attach per-arch image tarballs (`fyom-TAG-linux-ARCH.tar.gz`). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) Section 10.
 
+### Nix
+
+Run fyom without installing it:
+
+```bash
+nix run github:fyom-org/fyom
+```
+
+Then visit <http://localhost:27402/> and register the first account (it automatically becomes admin). The server runs with default configuration in the current directory; set `FYOM_DATABASE_DB_PATH` (or other `FYOM_*` variables) to relocate data.
+
+### NixOS flake
+
+Add this to `inputs` in `flake.nix`:
+
+```nix
+# flake.nix
+inputs = {
+  fyom = {
+    url = "github:fyom-org/fyom";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+};
+```
+
+Then import the module in your `nixosSystem` modules:
+
+```nix
+# flake.nix
+outputs = { self, nixpkgs, fyom, ... } @ inputs:
+  nixpkgs.lib.nixosSystem {
+    specialArgs = {
+      inherit inputs;
+    };
+    modules = [
+      inputs.fyom.nixosModules.default
+      ./fyom.nix
+    ];
+  };
+```
+
+Create `fyom.nix` with your configuration:
+
+```nix
+# fyom.nix
+{ inputs, ... }: {
+  nixpkgs.overlays = [inputs.fyom.overlays.default];
+  services.fyom = {
+    enable = true;
+    openFirewall = true; # optional; opens settings.server.port (default 27402)
+    environmentFile = "/run/secrets/fyom.env"; # FYOM_AUTH_JWT_SECRET etc.
+    settings = {
+      server.port = 27402;
+    };
+  };
+}
+```
+
+Then rebuild your system:
+
+```bash
+sudo nixos-rebuild switch --flake .#your-host
+```
+
+Visit <http://localhost:27402/> and register the first account.
+
 ---
 
 ## Configuration
