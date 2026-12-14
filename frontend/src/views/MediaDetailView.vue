@@ -91,7 +91,6 @@
               v-for="chip in metadataChips"
               :key="chip.label + chip.value"
               class="meta-chip"
-              :class="{ 'mpaa-chip': chip.kind === 'mpaa' }"
               :title="chip.label"
             >
               {{ chip.value }}
@@ -464,7 +463,6 @@ interface ProgressState {
 interface MetadataChip {
   label: string;
   value: string;
-  kind?: 'mpaa';
 }
 
 interface DateChip {
@@ -713,13 +711,8 @@ const metadataChips = computed<MetadataChip[]>(() => {
       label: t('library.customRating'),
       value: media.custom_rating,
     });
-  } else if (media.mpaa) {
-    chips.push({
-      label: t('library.mpaa'),
-      value: media.mpaa,
-      kind: 'mpaa',
-    });
   }
+  // MPAA is shown once, as the badge in the facts row above.
 
   return chips;
 });
@@ -1390,12 +1383,6 @@ a.external-id-chip:hover {
 .date-chip {
   padding: 3px 9px;
   color: #777799;
-}
-
-.meta-chip.mpaa-chip {
-  color: #aaaacc;
-  border-color: #3a3a5e;
-  font-weight: 700;
 }
 
 .action-row {
