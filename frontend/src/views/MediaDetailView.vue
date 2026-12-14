@@ -102,6 +102,21 @@
             </span>
           </div>
 
+          <div v-if="externalLinks.length > 0" class="movie-meta-row external-ids">
+            <component
+              :is="link.url ? 'a' : 'span'"
+              v-for="link in externalLinks"
+              :key="link.provider"
+              class="meta-chip external-id-chip"
+              :href="link.url"
+              :target="link.url ? '_blank' : undefined"
+              :rel="link.url ? 'noopener noreferrer' : undefined"
+              :title="link.value"
+            >
+              {{ link.label }} {{ link.value }}
+            </component>
+          </div>
+
           <div v-if="item.genres?.length" class="genres">
             <span v-for="genre in item.genres" :key="genre" class="genre-tag">
               {{ genre }}
@@ -361,6 +376,7 @@ import {
 import type { ExternalPlayerInfo } from '@/api/library';
 import EpisodeList from '@/components/EpisodeList.vue';
 import { findAdjacentEpisodes, formatEpisodeCode } from '@/lib/episodeNavigation';
+import { externalIdLinks } from '@/lib/externalIds';
 import { getSafeApiErrorMessage, isRecord } from '@/lib/api/errors';
 import { resolveResourceUrl } from '@/lib/runtime/resource';
 import { isDesktopMode } from '@/lib/runtime/env';
@@ -424,6 +440,7 @@ interface MediaItem {
   season?: number;
   episode?: number;
   aired?: string;
+  unique_ids?: Record<string, string>;
   set_name?: string;
   collection_number?: string | number;
   set_overview?: string;
@@ -746,6 +763,10 @@ const visibleGuestStars = computed(() => {
 const overviewNeedsExpand = computed(() => {
   return Boolean(item.value?.overview && item.value.overview.length > 280);
 });
+
+const externalLinks = computed(() =>
+  item.value ? externalIdLinks(item.value.unique_ids, item.value.type) : [],
+);
 
 const hasProgress = computed(() => {
   return Boolean(
@@ -1262,6 +1283,20 @@ function isFiniteNumber(value: unknown): value is number {
 
 .movie-meta-row {
   margin-top: 10px;
+}
+
+.external-ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+a.external-id-chip {
+  text-decoration: none;
+}
+
+a.external-id-chip:hover {
+  background: rgb(255 255 255 / 10%);
 }
 
 .movie-dates {
