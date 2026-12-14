@@ -43,7 +43,7 @@ const MediaColumns = `id, type, title, sort_title, year, overview, rating, durat
         video_width, video_height, video_duration_seconds, audio_codec, audio_channels,
         subtitle_languages, aired, logo_path, language, country_code, custom_rating,
         collection_number, end_date, release_date, display_order, original_title,
-        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default`
+        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default, ratings`
 
 // PrefixedMediaColumns returns MediaColumns with every column qualified
 // by the given table alias, for JOIN queries against media_items. The
@@ -67,7 +67,7 @@ const mediaInsertColumns = `(id, type, title, sort_title, year, overview, rating
         video_width, video_height, video_duration_seconds, audio_codec, audio_channels,
         subtitle_languages, aired, logo_path, language, country_code, custom_rating,
         collection_number, end_date, release_date, display_order, original_title,
-        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default)`
+        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default, ratings)`
 
 // mediaInsertPlaceholders is built in init() from mediaInsertColumns so
 // the placeholder count can never drift from the column list.
@@ -157,6 +157,7 @@ func scanMediaItem(scanner interface{ Scan(dest ...any) error }, m *model.MediaI
 	var playcount sql.NullInt64
 	var versionGroupID, versionLabel sql.NullString
 	var versionIsDefault sql.NullInt64
+	var ratings sql.NullString
 
 	if err := scanner.Scan(
 		&m.ID,
@@ -220,6 +221,7 @@ func scanMediaItem(scanner interface{ Scan(dest ...any) error }, m *model.MediaI
 		&versionGroupID,
 		&versionLabel,
 		&versionIsDefault,
+		&ratings,
 	); err != nil {
 		return err
 	}
@@ -281,6 +283,7 @@ func scanMediaItem(scanner interface{ Scan(dest ...any) error }, m *model.MediaI
 	m.VersionGroupID = stringFromNullString(versionGroupID)
 	m.VersionLabel = stringFromNullString(versionLabel)
 	m.VersionIsDefault = versionIsDefault.Valid && versionIsDefault.Int64 == 1
+	m.Ratings = stringFromNullString(ratings)
 
 	return nil
 }
@@ -479,6 +482,7 @@ func (r *MediaRepository) Create(ctx context.Context, m *model.MediaItem) error 
 			m.VersionGroupID,
 			m.VersionLabel,
 			boolToInt(m.VersionIsDefault),
+			m.Ratings,
 		)
 
 		return err
@@ -517,7 +521,7 @@ func (r *MediaRepository) Update(ctx context.Context, m *model.MediaItem) error 
             aired = ?, logo_path = ?, language = ?, country_code = ?,
             custom_rating = ?, collection_number = ?, end_date = ?, release_date = ?,
             display_order = ?, original_title = ?, user_rating = ?, date_added = ?,
-            last_played = ?, playcount = ?, version_group_id = ?, version_label = ?, version_is_default = ?
+            last_played = ?, playcount = ?, version_group_id = ?, version_label = ?, version_is_default = ?, ratings = ?
             WHERE id = ?`,
 			m.Title,
 			m.SortTitle,
@@ -576,6 +580,7 @@ func (r *MediaRepository) Update(ctx context.Context, m *model.MediaItem) error 
 			m.VersionGroupID,
 			m.VersionLabel,
 			boolToInt(m.VersionIsDefault),
+			m.Ratings,
 			m.ID,
 		)
 

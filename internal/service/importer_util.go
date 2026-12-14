@@ -43,6 +43,36 @@ func actorsToJSON(actors []model.NFOActor) string {
 	return string(b)
 }
 
+// ratingsToJSON serializes the per-source NFO ratings (name/max/value/
+// votes/default), keeping only named entries with a positive value.
+func ratingsToJSON(ratings []model.NFORatingValue) string {
+	type ratingJSON struct {
+		Name    string  `json:"name"`
+		Max     float64 `json:"max,omitempty"`
+		Value   float64 `json:"value"`
+		Votes   int     `json:"votes,omitempty"`
+		Default bool    `json:"default,omitempty"`
+	}
+	out := make([]ratingJSON, 0, len(ratings))
+	for _, r := range ratings {
+		if r.Name == "" || r.Value <= 0 {
+			continue
+		}
+		out = append(out, ratingJSON{
+			Name:    r.Name,
+			Max:     r.Max,
+			Value:   r.Value,
+			Votes:   r.Votes,
+			Default: r.Default == "true",
+		})
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
 func hasUniqueID(ids []model.NFOUniqueID, idType string) bool {
 	for _, id := range ids {
 		if id.Type == idType {

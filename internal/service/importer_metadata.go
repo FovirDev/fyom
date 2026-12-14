@@ -190,6 +190,7 @@ func applyMovieNFOFields(item *model.MediaItem, nfo *model.NFOMovie) {
 			}
 		}
 	}
+	item.Ratings = ratingsToJSON(nfo.Ratings.Rating)
 }
 
 // applyShowNFOFields populates enhanced fields from parsed NFO onto a MediaItem (show).
@@ -238,6 +239,7 @@ func applyShowNFOFields(item *model.MediaItem, nfo *model.NFOTVShow) {
 			}
 		}
 	}
+	item.Ratings = ratingsToJSON(nfo.Ratings.Rating)
 }
 
 // applyEpisodeNFOFields populates enhanced fields from parsed NFO onto a MediaItem (episode).
@@ -275,6 +277,7 @@ func applyEpisodeNFOFields(item *model.MediaItem, nfoEp *model.NFOEpisode) {
 			}
 		}
 	}
+	item.Ratings = ratingsToJSON(nfoEp.Ratings.Rating)
 }
 
 // parseShowNFO is a helper to parse a show NFO from a reader.

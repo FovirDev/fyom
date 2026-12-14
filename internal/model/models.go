@@ -91,6 +91,7 @@ type MediaItem struct {
 	DisplayOrder         string  `json:"display_order,omitempty" db:"display_order"`
 	OriginalTitle        string  `json:"original_title,omitempty" db:"original_title"`
 	UserRating           float64 `json:"user_rating,omitempty" db:"user_rating"`
+	Ratings              string  `json:"ratings,omitempty" db:"ratings"`
 	DateAdded            string  `json:"date_added,omitempty" db:"date_added"`
 	LastPlayed           string  `json:"last_played,omitempty" db:"last_played"`
 	Playcount            int     `json:"playcount,omitempty" db:"playcount"`

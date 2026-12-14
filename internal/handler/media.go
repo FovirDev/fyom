@@ -37,17 +37,18 @@ type ActorResponse struct {
 // Filesystem paths are never exposed; resource URLs are generated dynamically
 // via the Provider registry.
 type MediaItemResponse struct {
-	ID          string   `json:"id"`
-	Type        string   `json:"type"`
-	Title       string   `json:"title"`
-	SortTitle   string   `json:"sort_title,omitempty"`
-	Year        *int     `json:"year,omitempty"`
-	Overview    string   `json:"overview,omitempty"`
-	Rating      *float64 `json:"rating,omitempty"`
-	Duration    *int     `json:"duration,omitempty"`
-	PosterURL   *string  `json:"poster_url,omitempty"`
-	BackdropURL *string  `json:"backdrop_url,omitempty"`
-	StreamURL   *string  `json:"stream_url,omitempty"`
+	ID          string        `json:"id"`
+	Type        string        `json:"type"`
+	Title       string        `json:"title"`
+	SortTitle   string        `json:"sort_title,omitempty"`
+	Year        *int          `json:"year,omitempty"`
+	Overview    string        `json:"overview,omitempty"`
+	Rating      *float64      `json:"rating,omitempty"`
+	Ratings     []MediaRating `json:"ratings,omitempty"`
+	Duration    *int          `json:"duration,omitempty"`
+	PosterURL   *string       `json:"poster_url,omitempty"`
+	BackdropURL *string       `json:"backdrop_url,omitempty"`
+	StreamURL   *string       `json:"stream_url,omitempty"`
 	// FileName is the media file's basename (no directory), for
 	// naming downloads after the original file.
 	FileName          string                 `json:"file_name,omitempty"`
@@ -223,6 +224,7 @@ func mediaItemToResponse(item *model.MediaItem) MediaItemResponse {
 	resp.Actors = decodeActors(item.Actors)
 	resp.GuestStars = decodeGuestStars(item.Actors)
 	resp.UniqueIDs = decodeUniqueIDs(item.UniqueIDs)
+	resp.Ratings = decodeRatings(item.Ratings)
 	resp.Countries = decodeStrings(item.Countries)
 	resp.Directors = decodeStrings(item.Directors)
 	resp.Credits = decodeStrings(item.Credits)
@@ -294,6 +296,26 @@ func decodeGuestStars(s string) []ActorResponse {
 		guests = guests[:12]
 	}
 	return guests
+}
+
+// MediaRating is one per-source rating from the NFO <ratings> block.
+type MediaRating struct {
+	Name    string  `json:"name"`
+	Max     float64 `json:"max,omitempty"`
+	Value   float64 `json:"value"`
+	Votes   int     `json:"votes,omitempty"`
+	Default bool    `json:"default,omitempty"`
+}
+
+func decodeRatings(s string) []MediaRating {
+	if s == "" {
+		return nil
+	}
+	var ratings []MediaRating
+	if err := json.Unmarshal([]byte(s), &ratings); err != nil {
+		return nil
+	}
+	return ratings
 }
 
 func decodeUniqueIDs(s string) map[string]string {
