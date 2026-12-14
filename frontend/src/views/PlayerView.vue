@@ -472,6 +472,7 @@ const isFullscreen = ref(false);
 const pipActive = ref(false);
 const mediaTitle = ref('');
 const streamUrl = ref('');
+const streamFileName = ref('');
 const externalBusy = ref(false);
 const isDesktop = isDesktopMode();
 const controlsVisible = ref(true);
@@ -598,6 +599,7 @@ async function initializeBrowserPlayback(): Promise<void> {
     mediaTitle.value = typeof item.title === 'string' ? item.title : '';
     const rawStreamUrl = item['stream_url'] as string | undefined;
     streamUrl.value = rawStreamUrl ?? '';
+    streamFileName.value = (item['file_name'] as string | undefined) ?? '';
 
     if (!rawStreamUrl) {
       error.value = t('player.noStream');
@@ -738,7 +740,9 @@ function downloadOriginal(): void {
   if (!streamUrl.value) return;
   const anchor = document.createElement('a');
   anchor.href = absoluteResourceUrl(streamUrl.value);
-  anchor.download = '';
+  // Name the download after the original file (falling back to the
+  // title); an empty download attribute would save as "stream.<ext>".
+  anchor.download = streamFileName.value || mediaTitle.value;
   anchor.click();
 }
 
@@ -1283,8 +1287,10 @@ onMounted(async () => {
       try {
         const item = await getMediaDetail(mediaId.value);
         streamUrl.value = (item['stream_url'] as string | undefined) ?? '';
+        streamFileName.value = (item['file_name'] as string | undefined) ?? '';
       } catch {
         streamUrl.value = '';
+        streamFileName.value = '';
       }
     }
     return;

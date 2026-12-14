@@ -101,6 +101,7 @@ export interface MediaItem {
   year?: number;
   poster_url?: string;
   backdrop_url?: string;
+  file_name?: string;
   logo_url?: string;
   runtime?: number;
   duration?: number;
