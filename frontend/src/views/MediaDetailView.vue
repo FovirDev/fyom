@@ -208,14 +208,42 @@
       </section>
 
       <section v-if="item.type === 'episode'" class="episode-detail-section">
-        <div class="episode-detail-header">
-          <router-link v-if="item.show_id" :to="`/media/${item.show_id}`" class="back-to-show">
-            {{ $t('library.backToShow') }}
+        <div v-if="prevEpisode || nextEpisode" class="episode-nav">
+          <router-link
+            v-if="prevEpisode"
+            :to="`/media/${prevEpisode.id}`"
+            class="episode-nav-btn"
+          >
+            <span class="episode-nav-label">← {{ $t('library.previousEpisode') }}</span>
+            <span class="episode-nav-title">{{ episodeNavText(prevEpisode) }}</span>
           </router-link>
+          <span v-else class="episode-nav-btn is-disabled" aria-disabled="true">
+            <span class="episode-nav-label">← {{ $t('library.previousEpisode') }}</span>
+          </span>
+
+          <h2 v-if="episodeCode" class="episode-detail-number">
+            {{ episodeCode }}
+          </h2>
+          <span v-else />
+
+          <router-link
+            v-if="nextEpisode"
+            :to="`/media/${nextEpisode.id}`"
+            class="episode-nav-btn next"
+          >
+            <span class="episode-nav-label">{{ $t('library.nextEpisode') }} →</span>
+            <span class="episode-nav-title">{{ episodeNavText(nextEpisode) }}</span>
+          </router-link>
+          <span v-else class="episode-nav-btn next is-disabled" aria-disabled="true">
+            <span class="episode-nav-label">{{ $t('library.nextEpisode') }} →</span>
+          </span>
         </div>
 
         <div class="episode-detail-meta">
-          <h2 v-if="episodeCode" class="episode-detail-number">
+          <h2
+            v-if="episodeCode && !(prevEpisode || nextEpisode)"
+            class="episode-detail-number"
+          >
             {{ episodeCode }}
           </h2>
 
@@ -227,10 +255,6 @@
             ★ {{ formatRating(item.rating) }}
           </span>
         </div>
-
-        <p v-if="item.overview" class="episode-plot">
-          {{ item.overview }}
-        </p>
       </section>
 
       <section v-if="visibleActors.length > 0" class="cast-section">
@@ -328,6 +352,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import {
+  getEpisodes,
   getExternalPlayers,
   getMediaDetail,
   playExternalMedia,
@@ -335,6 +360,7 @@ import {
 } from '@/api/library';
 import type { ExternalPlayerInfo } from '@/api/library';
 import EpisodeList from '@/components/EpisodeList.vue';
+import { findAdjacentEpisodes, formatEpisodeCode } from '@/lib/episodeNavigation';
 import { getSafeApiErrorMessage, isRecord } from '@/lib/api/errors';
 import { resolveResourceUrl } from '@/lib/runtime/resource';
 import { isDesktopMode } from '@/lib/runtime/env';
@@ -464,6 +490,7 @@ const backdropFailed = ref(false);
 const posterFailed = ref(false);
 const logoFailed = ref(false);
 const overviewExpanded = ref(false);
+const siblingEpisodes = ref<MediaItem[]>([]);
 
 const userStatus = ref(STATUS_NONE);
 const selectedVersionId = ref('');
@@ -750,22 +777,20 @@ const playLabel = computed(() => {
   return t('library.play');
 });
 
-const episodeCode = computed(() => {
+const episodeCode = computed(() => (item.value ? formatEpisodeCode(item.value) : ''));
+
+const adjacentEpisodes = computed(() => {
   const media = item.value;
-  if (!media) return '';
-
-  const parts: string[] = [];
-
-  if (media.season !== undefined && media.season !== null) {
-    parts.push(`S${String(media.season).padStart(2, '0')}`);
-  }
-
-  if (media.episode !== undefined && media.episode !== null) {
-    parts.push(`E${String(media.episode).padStart(2, '0')}`);
-  }
-
-  return parts.join(' ');
+  if (!media || media.type !== 'episode') return {};
+  return findAdjacentEpisodes(siblingEpisodes.value, media.id);
 });
+const prevEpisode = computed(() => adjacentEpisodes.value.prev);
+const nextEpisode = computed(() => adjacentEpisodes.value.next);
+
+function episodeNavText(episode: MediaItem): string {
+  const code = formatEpisodeCode(episode);
+  return code ? `${code} · ${episode.title}` : episode.title;
+}
 
 watch(
   () => route.params.id,
@@ -804,6 +829,7 @@ async function fetchMediaDetail(id: string): Promise<void> {
   error.value = '';
   statusError.value = '';
   item.value = null;
+  siblingEpisodes.value = [];
   progress.value = null;
   userStatus.value = STATUS_NONE;
   overviewExpanded.value = false;
@@ -827,6 +853,9 @@ async function fetchMediaDetail(id: string): Promise<void> {
     if (normalizedItem.type !== 'show') {
       await fetchProgressSafely(id, generation);
     }
+    if (normalizedItem.type === 'episode' && normalizedItem.show_id) {
+      void fetchSiblingEpisodes(normalizedItem.show_id, generation);
+    }
   } catch (unknownError) {
     if (generation !== fetchGeneration) return;
 
@@ -837,6 +866,17 @@ async function fetchMediaDetail(id: string): Promise<void> {
     if (generation === fetchGeneration) {
       loading.value = false;
     }
+  }
+}
+
+async function fetchSiblingEpisodes(showId: string, generation: number): Promise<void> {
+  try {
+    const episodes = await getEpisodes(showId);
+    if (generation !== fetchGeneration) return;
+    siblingEpisodes.value = episodes;
+  } catch {
+    // Prev/next navigation is best-effort: a failed list hides it.
+    if (generation === fetchGeneration) siblingEpisodes.value = [];
   }
 }
 
@@ -1052,8 +1092,7 @@ function isFiniteNumber(value: unknown): value is number {
   padding: 72px 24px 48px;
 }
 
-.back-link,
-.back-to-show {
+.back-link {
   display: inline-flex;
   align-items: center;
   margin-bottom: 18px;
@@ -1063,14 +1102,12 @@ function isFiniteNumber(value: unknown): value is number {
   transition: color 0.15s ease;
 }
 
-.back-link::before,
-.back-to-show::before {
+.back-link::before {
   content: '←';
   margin-right: 6px;
 }
 
-.back-link:hover,
-.back-to-show:hover {
+.back-link:hover {
   color: #fff;
 }
 
@@ -1557,8 +1594,60 @@ function isFiniteNumber(value: unknown): value is number {
   border-radius: 14px;
 }
 
-.episode-detail-header {
-  margin-bottom: 10px;
+.episode-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.episode-nav-btn {
+  flex: 1 1 0;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: rgb(255 255 255 / 3%);
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 10px;
+  color: #ccccee;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.episode-nav-btn.next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.episode-nav-btn:hover {
+  background: rgb(255 255 255 / 7%);
+}
+
+.episode-nav-btn.is-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.episode-nav-label {
+  color: #8888aa;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.episode-nav-title {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.episode-nav .episode-detail-number {
+  flex-shrink: 0;
 }
 
 .episode-detail-meta {
@@ -1588,13 +1677,6 @@ function isFiniteNumber(value: unknown): value is number {
   color: #ffaa00;
 }
 
-.episode-plot {
-  max-width: 760px;
-  margin: 12px 0 0;
-  color: #9999bb;
-  font-size: 14px;
-  line-height: 1.7;
-}
 
 .collection-info {
   display: flex;
@@ -1775,7 +1857,7 @@ function isFiniteNumber(value: unknown): value is number {
 @media (prefers-reduced-motion: reduce) {
   .backdrop-progress-fill,
   .back-link,
-  .back-to-show,
+  .episode-nav-btn,
   .error-action,
   .play-btn,
   .status-btn {
