@@ -23,6 +23,10 @@ func (s stubProvider) SupportsRedirect() bool { return false }
 func (s stubProvider) StreamURL(_ context.Context, _ *model.MediaItem) (string, error) {
 	return s.url, nil
 }
+func (s stubProvider) ActorThumbURL(_ context.Context, _ *model.MediaItem, _ string) (string, error) {
+	return "", nil
+}
+
 func (s stubProvider) PosterURL(_ context.Context, _ *model.MediaItem) (string, error) {
 	return "", nil
 }

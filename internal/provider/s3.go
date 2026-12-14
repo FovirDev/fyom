@@ -109,6 +109,14 @@ func (p *S3Provider) StreamURLWithExpiry(ctx context.Context, item *model.MediaI
 	return p.presignKey(ctx, item.FilePath, ttl)
 }
 
+// ActorThumbURL generates a presigned URL for an actor thumb image from S3.
+func (p *S3Provider) ActorThumbURL(ctx context.Context, _ *model.MediaItem, thumbPath string) (string, error) {
+	if thumbPath == "" {
+		return "", nil
+	}
+	return p.presignKey(ctx, thumbPath, assetURLTTL)
+}
+
 // PosterURL generates a presigned URL for the media item's poster image from S3.
 func (p *S3Provider) PosterURL(ctx context.Context, item *model.MediaItem) (string, error) {
 	if item.PosterPath == "" {

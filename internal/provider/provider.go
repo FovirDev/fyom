@@ -17,9 +17,10 @@ import (
 // /api/v1/media/ routes — do NOT add Serve() or CanServe() here.
 //
 // Context usage:
-//   LocalProvider      — ignores ctx (synchronous HMAC generation)
-//   S3Provider         — passes ctx to AWS SDK for timeout/cancellation
-//   RemoteFyomProvider — passes ctx to outbound HTTP calls
+//
+//	LocalProvider      — ignores ctx (synchronous HMAC generation)
+//	S3Provider         — passes ctx to AWS SDK for timeout/cancellation
+//	RemoteFyomProvider — passes ctx to outbound HTTP calls
 type Provider interface {
 	// ID returns the unique identifier for this provider instance.
 	// Examples: "local", "wasabi-main", "friend-alice"
@@ -55,6 +56,12 @@ type Provider interface {
 	// LogoURL returns a time-limited URL for the logo image.
 	// Returns ("", nil) if the item has no logo path.
 	LogoURL(ctx context.Context, item *model.MediaItem) (string, error)
+
+	// ActorThumbURL returns a time-limited URL for one actor's thumb
+	// image stored at thumbPath (a local file path or S3 object key,
+	// already localized at import time — never a remote URL).
+	// Returns ("", nil) if thumbPath is empty.
+	ActorThumbURL(ctx context.Context, item *model.MediaItem, thumbPath string) (string, error)
 }
 
 // Registry manages all registered providers.

@@ -333,6 +333,7 @@ func registerPresignedMediaRoutes(
 		// valid presigned requests as already authorized or use a presign-aware
 		// access path.
 		r.Get("/{id}/poster", mediaHandler.Poster)
+		r.Get("/{id}/actor-thumb", mediaHandler.ActorThumb)
 		r.Get("/{id}/backdrop", mediaHandler.ServeBackdrop)
 		r.Get("/{id}/stream", mediaHandler.Stream)
 		r.Get("/{id}/logo", mediaHandler.ServeLogo)

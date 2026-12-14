@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/url"
 
 	"github.com/fyom/fyom/internal/model"
 	"github.com/fyom/fyom/pkg/presign"
@@ -36,6 +37,14 @@ func (p *LocalProvider) StreamURL(_ context.Context, item *model.MediaItem) (str
 		return "", nil
 	}
 	return p.signer.Generate(fmt.Sprintf("/api/v1/media/%s/stream", item.ID)), nil
+}
+
+// ActorThumbURL generates a presigned URL for one actor's thumb image.
+func (p *LocalProvider) ActorThumbURL(_ context.Context, item *model.MediaItem, thumbPath string) (string, error) {
+	if thumbPath == "" {
+		return "", nil
+	}
+	return p.signer.Generate(fmt.Sprintf("/api/v1/media/%s/actor-thumb?file=%s", item.ID, url.QueryEscape(thumbPath))), nil
 }
 
 // PosterURL generates a presigned URL for the media item's poster image.

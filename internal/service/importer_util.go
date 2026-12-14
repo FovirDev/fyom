@@ -22,16 +22,17 @@ func stringsToJSON(ss []string) string {
 	return string(b)
 }
 
+type actorJSON struct {
+	Name      string `json:"name"`
+	Role      string `json:"role"`
+	Type      string `json:"type"`
+	SortOrder int    `json:"sort_order"`
+	Thumb     string `json:"thumb,omitempty"`
+}
+
 func actorsToJSON(actors []model.NFOActor) string {
 	if len(actors) == 0 {
 		return ""
-	}
-	type actorJSON struct {
-		Name      string `json:"name"`
-		Role      string `json:"role"`
-		Type      string `json:"type"`
-		SortOrder int    `json:"sort_order"`
-		Thumb     string `json:"thumb,omitempty"`
 	}
 	out := make([]actorJSON, 0, len(actors))
 	for _, a := range actors {
@@ -41,6 +42,42 @@ func actorsToJSON(actors []model.NFOActor) string {
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
+}
+
+// localizeActorThumbs rewrites actor thumb entries to local files under
+// dir (absolute paths kept when they exist, relative paths resolved
+// against dir). Remote URLs and missing files become empty, matching
+// the poster/backdrop convention of never fetching artwork remotely.
+func localizeActorThumbs(actorsJSON string, dir string) string {
+	if actorsJSON == "" {
+		return ""
+	}
+	var actors []actorJSON
+	if err := json.Unmarshal([]byte(actorsJSON), &actors); err != nil {
+		return actorsJSON
+	}
+	for i := range actors {
+		actors[i].Thumb = resolveLocalThumb(dir, actors[i].Thumb)
+	}
+	b, _ := json.Marshal(actors)
+	return string(b)
+}
+
+func resolveLocalThumb(dir string, thumb string) string {
+	if thumb == "" {
+		return ""
+	}
+	if filepath.IsAbs(thumb) {
+		if fileExists(thumb) {
+			return thumb
+		}
+		return ""
+	}
+	candidate := filepath.Join(dir, thumb)
+	if fileExists(candidate) {
+		return candidate
+	}
+	return ""
 }
 
 // ratingsToJSON serializes the per-source NFO ratings (name/max/value/

@@ -172,6 +172,9 @@ func (imp *Importer) reconcileShow(ctx context.Context, c *ImportCandidate) (*Re
 
 	if showNFO != nil {
 		applyShowNFOFields(showItem, showNFO)
+		if _, ok := imp.fs.(*LocalImportFS); ok {
+			showItem.Actors = localizeActorThumbs(showItem.Actors, c.RootPath)
+		}
 		showItem.FilePath = c.RootPath
 		showItem.RootPath = c.RootPath
 		showItem.NFOPath = c.NFOPath
@@ -290,6 +293,9 @@ func (imp *Importer) reconcileMovie(ctx context.Context, c *ImportCandidate) (*R
 
 	if movieNFO != nil {
 		applyMovieNFOFields(movieItem, movieNFO)
+		if _, ok := imp.fs.(*LocalImportFS); ok {
+			movieItem.Actors = localizeActorThumbs(movieItem.Actors, c.RootPath)
+		}
 		movieItem.Title = title
 		movieItem.FilePath = videoPath
 		movieItem.PrimaryPath = videoPath
@@ -444,6 +450,9 @@ func (imp *Importer) reconcileEpisode(ctx context.Context, c *ImportCandidate) (
 			_ = nf.Close()
 			if err == nil && len(episodes) > 0 {
 				applyEpisodeNFOFields(epItem, &episodes[0])
+				if _, ok := imp.fs.(*LocalImportFS); ok {
+					epItem.Actors = localizeActorThumbs(epItem.Actors, epDir)
+				}
 			}
 		}
 	}

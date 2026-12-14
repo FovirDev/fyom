@@ -254,7 +254,7 @@ func decodeActors(s string) []ActorResponse {
 		return nil
 	}
 	// Sort by SortOrder ascending
-	sort.Slice(all, func(i, j int) bool {
+	sort.SliceStable(all, func(i, j int) bool {
 		return all[i].SortOrder < all[j].SortOrder
 	})
 	// Filter: only Actor or GuestStar types
@@ -281,7 +281,7 @@ func decodeGuestStars(s string) []ActorResponse {
 		return nil
 	}
 	// Sort by SortOrder ascending
-	sort.Slice(all, func(i, j int) bool {
+	sort.SliceStable(all, func(i, j int) bool {
 		return all[i].SortOrder < all[j].SortOrder
 	})
 	// Filter: only GuestStar type
@@ -362,6 +362,28 @@ func attachPresignedURLs(ctx context.Context, item *model.MediaItem, registry *p
 	}
 	if u, err := p.LogoURL(ctx, item); err == nil && u != "" {
 		resp.LogoURL = &u
+	}
+	for i := range resp.Actors {
+		thumb := resp.Actors[i].Thumb
+		if thumb == "" {
+			continue
+		}
+		if u, err := p.ActorThumbURL(ctx, item, thumb); err == nil && u != "" {
+			resp.Actors[i].Thumb = u
+		} else {
+			resp.Actors[i].Thumb = ""
+		}
+	}
+	for i := range resp.GuestStars {
+		thumb := resp.GuestStars[i].Thumb
+		if thumb == "" {
+			continue
+		}
+		if u, err := p.ActorThumbURL(ctx, item, thumb); err == nil && u != "" {
+			resp.GuestStars[i].Thumb = u
+		} else {
+			resp.GuestStars[i].Thumb = ""
+		}
 	}
 	return resp
 }
@@ -1544,6 +1566,45 @@ func (h *MediaHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.ServeContent(w, r, item)
+}
+
+// ActorThumb serves one actor's localized thumb file. The requested
+// file must be one of the item's actor thumbs stored at import time.
+func (h *MediaHandler) ActorThumb(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+
+	item, ok := h.getAccessibleMediaItem(w, r, id)
+	if !ok {
+		return
+	}
+
+	file := r.URL.Query().Get("file")
+	found := false
+	for _, actor := range decodeActors(item.Actors) {
+		if actor.Thumb != "" && actor.Thumb == file {
+			found = true
+			break
+		}
+	}
+	if !found {
+		for _, actor := range decodeGuestStars(item.Actors) {
+			if actor.Thumb != "" && actor.Thumb == file {
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		response.ErrorCode(w, http.StatusNotFound, errors.CodeResourceNotFound, "")
+		return
+	}
+
+	h.ServeContent(w, r, &model.MediaItem{
+		FilePath:  file,
+		UpdatedAt: item.UpdatedAt,
+		LibraryID: item.LibraryID,
+		RootPath:  item.RootPath,
+	})
 }
 
 // Poster serves a poster/thumbnail image.

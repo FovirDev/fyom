@@ -152,3 +152,14 @@ func TestDecodeGuestStars(t *testing.T) {
 		require.Nil(t, decodeGuestStars("{broken"))
 	})
 }
+
+func TestDecodeActorsStableOrderForEqualSortOrder(t *testing.T) {
+	raw := `[{"name":"b","sort_order":0},{"name":"a","sort_order":1},{"name":"c","sort_order":0},{"name":"d","sort_order":0}]`
+	actors := decodeActors(raw)
+	names := make([]string, len(actors))
+	for i, a := range actors {
+		names[i] = a.Name
+	}
+	// Equal sort orders keep NFO order (stable sort).
+	require.Equal(t, []string{"b", "c", "d", "a"}, names)
+}
