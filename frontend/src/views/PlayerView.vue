@@ -79,7 +79,23 @@
           class="video-canvas"
           @click="onStageClick"
           @dblclick="onStageDoubleClick"
+          @pointerdown="onCanvasPointerDown"
+          @pointermove="onCanvasPointerMove"
+          @pointerup="onCanvasPointerUp"
+          @pointercancel="onCanvasPointerUp"
         ></canvas>
+
+        <div
+          v-if="brightness < 1"
+          class="brightness-overlay"
+          :style="{ opacity: 1 - brightness }"
+        />
+
+        <div v-if="gestureIndicator" class="gesture-chip" aria-live="polite">
+          <span v-if="gestureIndicator.kind === 'brightness'">{{ $t('player.brightness') }}</span>
+          <span v-else-if="gestureIndicator.kind === 'volume'">{{ $t('player.volume') }}</span>
+          <span>{{ gestureIndicator.text }}</span>
+        </div>
 
         <div class="top-bar">
           <router-link
@@ -486,6 +502,15 @@ import {
   lockLandscapeOnCoarsePointer,
   unlockOrientation,
 } from '@/lib/player/fullscreen';
+import {
+  brightnessForDrag,
+  exceedsTapThreshold,
+  gestureSide,
+  longPressRate,
+  volumeForDrag,
+  LONG_PRESS_MS,
+  type GestureSide,
+} from '@/lib/player/gestures';
 import { isDesktopMode } from '@/lib/runtime/env';
 import { useUserStore } from '@/stores/user';
 
@@ -531,6 +556,21 @@ const prevEpisode = computed(() => adjacentEpisodes.value.prev);
 const nextEpisode = computed(() => adjacentEpisodes.value.next);
 const showEpisodeNav = computed(() => Boolean(prevEpisode.value || nextEpisode.value));
 let switchingEpisode = false;
+const brightness = ref(1);
+const gestureIndicator = ref<{ kind: 'brightness' | 'volume' | 'speed'; text: string } | null>(null);
+let gestureStart: {
+  id: number;
+  x: number;
+  y: number;
+  side: GestureSide;
+  startVolume: number;
+  startBrightness: number;
+} | null = null;
+let gestureMode: 'pending' | 'left' | 'right' | 'speed' | 'none' = 'none';
+let gestureTimer: number | undefined;
+let gestureIndicatorTimer: number | undefined;
+let suppressNextClick = false;
+let rateBeforeLongPress = 1;
 const externalBusy = ref(false);
 const isDesktop = isDesktopMode();
 const controlsVisible = ref(true);
@@ -876,7 +916,90 @@ function pokeControls(): void {
   }
 }
 
+function showGestureIndicator(kind: 'brightness' | 'volume' | 'speed', text: string): void {
+  gestureIndicator.value = { kind, text };
+  clearTimeout(gestureIndicatorTimer);
+}
+
+function scheduleGestureIndicatorHide(): void {
+  clearTimeout(gestureIndicatorTimer);
+  gestureIndicatorTimer = window.setTimeout(() => {
+    gestureIndicator.value = null;
+  }, 900);
+}
+
+function onCanvasPointerDown(event: PointerEvent): void {
+  if (event.pointerType !== 'touch' || gestureStart || !canvasEl.value) return;
+  // Clear any stale suppression (e.g. a cancelled gesture fired no click).
+  suppressNextClick = false;
+  const rect = canvasEl.value.getBoundingClientRect();
+  gestureStart = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    side: gestureSide(event.clientX, rect.left, rect.width),
+    startVolume: volume.value,
+    startBrightness: brightness.value,
+  };
+  gestureMode = 'pending';
+  try {
+    canvasEl.value.setPointerCapture(event.pointerId);
+  } catch {
+    // Capture is best-effort; moves outside the canvas just end the gesture.
+  }
+  clearTimeout(gestureTimer);
+  gestureTimer = window.setTimeout(() => {
+    void enterLongPressSpeed();
+  }, LONG_PRESS_MS);
+}
+
+function onCanvasPointerMove(event: PointerEvent): void {
+  if (!gestureStart || event.pointerId !== gestureStart.id) return;
+  if (gestureMode === 'pending') {
+    if (!exceedsTapThreshold(gestureStart.x, gestureStart.y, event.clientX, event.clientY)) return;
+    clearTimeout(gestureTimer);
+    gestureMode = gestureStart.side;
+    suppressNextClick = true;
+  }
+  if (gestureMode === 'left') {
+    brightness.value = brightnessForDrag(gestureStart.startBrightness, gestureStart.y, event.clientY);
+    showGestureIndicator('brightness', `${Math.round(brightness.value * 100)}%`);
+  } else if (gestureMode === 'right') {
+    applyVolume(volumeForDrag(gestureStart.startVolume, gestureStart.y, event.clientY));
+    showGestureIndicator('volume', `${Math.round(volume.value * 100)}%`);
+  }
+}
+
+function onCanvasPointerUp(event: PointerEvent): void {
+  if (!gestureStart || event.pointerId !== gestureStart.id) return;
+  clearTimeout(gestureTimer);
+  const mode = gestureMode;
+  gestureStart = null;
+  gestureMode = 'none';
+  if (mode === 'speed') {
+    suppressNextClick = true;
+    void applyPlaybackRate(rateBeforeLongPress);
+    scheduleGestureIndicatorHide();
+  } else if (mode === 'left' || mode === 'right') {
+    scheduleGestureIndicatorHide();
+  }
+}
+
+async function enterLongPressSpeed(): Promise<void> {
+  if (!gestureStart || gestureMode !== 'pending' || !browserPlayer) return;
+  gestureMode = 'speed';
+  suppressNextClick = true;
+  rateBeforeLongPress = rate.value;
+  const target = longPressRate(rate.value);
+  showGestureIndicator('speed', `${target}×`);
+  if (target !== rate.value) await applyPlaybackRate(target);
+}
+
 function onStageClick(): void {
+  if (suppressNextClick) {
+    suppressNextClick = false;
+    return;
+  }
   if (clickTimer) return;
   clickTimer = setTimeout(() => {
     clickTimer = undefined;
@@ -885,6 +1008,12 @@ function onStageClick(): void {
 }
 
 function onStageDoubleClick(): void {
+  if (suppressNextClick) {
+    suppressNextClick = false;
+    clearTimeout(clickTimer);
+    clickTimer = undefined;
+    return;
+  }
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = undefined;
@@ -1146,17 +1275,19 @@ function onFullscreenChange(): void {
   if (wasFullscreen && !isFullscreen.value) unlockOrientation();
 }
 
-async function setRateFromInput(event: Event): Promise<void> {
-  const target = event.target as HTMLSelectElement;
-  const nextRate = Number(target.value);
+async function applyPlaybackRate(nextRate: number): Promise<void> {
   if (!browserPlayer || !Number.isFinite(nextRate)) return;
-
   try {
     await browserPlayer.setRate(nextRate);
     rate.value = nextRate;
   } catch (err) {
     reportControlFailure(err);
   }
+}
+
+async function setRateFromInput(event: Event): Promise<void> {
+  const target = event.target as HTMLSelectElement;
+  await applyPlaybackRate(Number(target.value));
 }
 
 async function seekToChapter(event: Event): Promise<void> {
@@ -1391,6 +1522,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange);
+  clearTimeout(gestureTimer);
+  clearTimeout(gestureIndicatorTimer);
   void destroyBrowserPlayer(false);
 });
 </script>
@@ -1656,6 +1789,31 @@ onBeforeUnmount(() => {
   gap: 12px;
   color: #fff;
   background: rgb(0 0 0 / 55%);
+}
+
+.brightness-overlay {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+}
+
+.gesture-chip {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 14px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 65%);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 13px;
+  transform: translateX(-50%);
 }
 
 .status-chip {
