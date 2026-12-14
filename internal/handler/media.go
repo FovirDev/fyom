@@ -37,17 +37,20 @@ type ActorResponse struct {
 // Filesystem paths are never exposed; resource URLs are generated dynamically
 // via the Provider registry.
 type MediaItemResponse struct {
-	ID                string                 `json:"id"`
-	Type              string                 `json:"type"`
-	Title             string                 `json:"title"`
-	SortTitle         string                 `json:"sort_title,omitempty"`
-	Year              *int                   `json:"year,omitempty"`
-	Overview          string                 `json:"overview,omitempty"`
-	Rating            *float64               `json:"rating,omitempty"`
-	Duration          *int                   `json:"duration,omitempty"`
-	PosterURL         *string                `json:"poster_url,omitempty"`
-	BackdropURL       *string                `json:"backdrop_url,omitempty"`
-	StreamURL         *string                `json:"stream_url,omitempty"`
+	ID          string   `json:"id"`
+	Type        string   `json:"type"`
+	Title       string   `json:"title"`
+	SortTitle   string   `json:"sort_title,omitempty"`
+	Year        *int     `json:"year,omitempty"`
+	Overview    string   `json:"overview,omitempty"`
+	Rating      *float64 `json:"rating,omitempty"`
+	Duration    *int     `json:"duration,omitempty"`
+	PosterURL   *string  `json:"poster_url,omitempty"`
+	BackdropURL *string  `json:"backdrop_url,omitempty"`
+	StreamURL   *string  `json:"stream_url,omitempty"`
+	// FileName is the media file's basename (no directory), for
+	// naming downloads after the original file.
+	FileName          string                 `json:"file_name,omitempty"`
 	Season            *int                   `json:"season,omitempty"`
 	Episode           *int                   `json:"episode,omitempty"`
 	ParentID          string                 `json:"parent_id,omitempty"`
@@ -193,6 +196,9 @@ func mediaItemToResponse(item *model.MediaItem) MediaItemResponse {
 		SetOverview:      item.SetOverview,
 	}
 
+	if item.FilePath != "" {
+		resp.FileName = filepath.Base(item.FilePath)
+	}
 	if item.Year != 0 {
 		resp.Year = &item.Year
 	}
@@ -1457,7 +1463,9 @@ func (h *MediaHandler) ServeContent(w http.ResponseWriter, r *http.Request, item
 	}
 	defer func() { _ = f.Close() }()
 
-	name := strings.TrimSuffix(filepath.Base(item.FilePath), filepath.Ext(item.FilePath))
+	// Full basename (with extension) so ServeContent detects the
+	// Content-Type from the real extension instead of sniffing.
+	name := filepath.Base(item.FilePath)
 	modTime := info.ModTime()
 	if t, err := time.Parse(time.RFC3339, item.UpdatedAt); err == nil {
 		modTime = t

@@ -12,8 +12,9 @@ import (
 
 // TestMediaItemResponseSnapshot pins the JSON shape of
 // mediaItemToResponse: every mapped field, omitempty behaviour for
-// unset optionals, exclusion of filesystem paths, and the
-// actors/guest-stars split of the shared actors JSON column.
+// unset optionals, exclusion of filesystem paths (only the file
+// basename is exposed, as file_name), and the actors/guest-stars
+// split of the shared actors JSON column.
 func TestMediaItemResponseSnapshot(t *testing.T) {
 	item := &model.MediaItem{
 		ID:                "item-1",
@@ -66,6 +67,7 @@ func TestMediaItemResponseSnapshot(t *testing.T) {
 		"id": "item-1",
 		"type": "movie",
 		"title": "Example Film",
+		"file_name": "example.mkv",
 		"sort_title": "Example Film, The",
 		"year": 2021,
 		"overview": "An overview.",
