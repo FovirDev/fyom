@@ -287,7 +287,16 @@
             class="cast-member"
           >
             <div class="cast-avatar" aria-hidden="true">
-              {{ getInitial(actor.name) }}
+              <span>{{ getInitial(actor.name) }}</span>
+              <img
+                v-if="actor.thumb && !failedThumbs.has(thumbKey(actor))"
+                :src="actor.thumb"
+                alt=""
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                class="cast-avatar-img"
+                @error="markThumbFailed(actor)"
+              />
             </div>
 
             <div class="cast-info">
@@ -310,7 +319,16 @@
             class="cast-card"
           >
             <div class="cast-avatar large" aria-hidden="true">
-              {{ getInitial(guest.name) }}
+              <span>{{ getInitial(guest.name) }}</span>
+              <img
+                v-if="guest.thumb && !failedThumbs.has(thumbKey(guest))"
+                :src="guest.thumb"
+                alt=""
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                class="cast-avatar-img"
+                @error="markThumbFailed(guest)"
+              />
             </div>
 
             <div class="cast-name">{{ guest.name }}</div>
@@ -392,6 +410,7 @@ const userStore = useUserStore();
 interface CastMember {
   name: string;
   role?: string;
+  thumb?: string;
 }
 
 interface MediaVersionItem {
@@ -516,6 +535,15 @@ const posterFailed = ref(false);
 const logoFailed = ref(false);
 const overviewExpanded = ref(false);
 const siblingEpisodes = ref<MediaItem[]>([]);
+const failedThumbs = ref<Set<string>>(new Set());
+
+function thumbKey(actor: CastMember): string {
+  return `${actor.name}|${actor.thumb ?? ''}`;
+}
+
+function markThumbFailed(actor: CastMember): void {
+  failedThumbs.value = new Set(failedThumbs.value).add(thumbKey(actor));
+}
 
 const userStatus = ref(STATUS_NONE);
 const selectedVersionId = ref('');
@@ -887,6 +915,7 @@ async function fetchMediaDetail(id: string): Promise<void> {
   statusError.value = '';
   item.value = null;
   siblingEpisodes.value = [];
+  failedThumbs.value = new Set();
   progress.value = null;
   userStatus.value = STATUS_NONE;
   overviewExpanded.value = false;
@@ -1626,16 +1655,26 @@ a.external-id-chip:hover {
 }
 
 .cast-avatar {
+  position: relative;
   width: 38px;
   height: 38px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
+  overflow: hidden;
   color: #aaaacc;
   background: #2a2a3e;
   border-radius: 999px;
   font-size: 14px;
   font-weight: 900;
+}
+
+.cast-avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .cast-avatar.large {
