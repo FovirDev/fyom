@@ -101,6 +101,10 @@ the CLI cannot select them and desktop mode does not use them.
 
 - Real-time transcoding (no FFmpeg on server).
 - Metadata scraping / agent lookups (no TMDB/TVDB API calls).
+- Trailer playback or linking from NFO `<trailer>` (parsed but
+  deliberately not stored or rendered: trailer values are typically
+  provider watch pages rather than direct media, and fyom never
+  fetches or hotlinks remote artwork/media references).
 - Media file probing (no ffprobe).
 - Modify media files or NFO sidecars on disk (sources are read-only,
   at least through alpha; no NFO write-back, no layered overrides).
