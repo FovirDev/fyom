@@ -199,6 +199,8 @@
     "loadFailed": "Failed to load library. Please try again.",
     "retry": "Retry",
     "backToShow": "Back to show",
+    "previousEpisode": "Previous episode",
+    "nextEpisode": "Next episode",
     "backToLibrary": "Back to library",
     "markAs": "Mark as:",
     "clear": "Clear",

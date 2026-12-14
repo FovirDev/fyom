@@ -199,6 +199,8 @@
     "loadFailed": "加载媒体库失败，请重试。",
     "retry": "重试",
     "backToShow": "返回电视剧",
+    "previousEpisode": "上一集",
+    "nextEpisode": "下一集",
     "backToLibrary": "返回媒体库",
     "markAs": "标记为：",
     "clear": "清除",

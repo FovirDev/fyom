@@ -199,6 +199,8 @@
     "loadFailed": "ライブラリの読み込みに失敗しました。もう一度お試しください。",
     "retry": "再試行",
     "backToShow": "ショーに戻る",
+    "previousEpisode": "前話",
+    "nextEpisode": "次話",
     "backToLibrary": "ライブラリに戻る",
     "markAs": "マーク:",
     "clear": "クリア",
