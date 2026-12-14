@@ -1297,6 +1297,22 @@ errors), `web/src/main.ts`, `web/index.html`, `pkg/response/response.go`,
 - [x] Generic `users.disabled` flag enforced at login and in middleware; admin Settings toggle (`guest_enabled`)
 - [x] Frontend guest session via anonymous `GET /auth/me` probe, navigation resolver + write-UI gating
 
+### 9.13 Post-Alpha Playback & Detail Polish (2026-12) ✅
+
+Work shipped after v26.12.13-alpha-7:
+
+- [x] **Episode navigation & autoplay-next** — episode detail pages link to the previous/next episode (cross-season sequential, from the show's ordered episode list); the in-page player auto-advances to the next episode on ended and gains prev/next buttons flanking play/pause
+- [x] **Touch gestures** — left-half vertical swipe adjusts brightness (dimming overlay; the web has no screen-brightness API), right-half adjusts volume, and long-press temporarily boosts playback rate (double current, capped at 4×, restored on release), all behind a tap-threshold state machine that leaves tap/double-tap behavior unchanged
+- [x] **Labeled details section** — Genres, Directors, Writers (NFO `credits`), Studios, Countries, and Tags render as labeled chip rows on the detail page; duplicate back-to-show / episode-plot blocks removed, episode rating deduplicated into the facts row, and the episode aired date moved into facts
+- [x] **Per-source ratings** — migration 0026 stores the full NFO `<ratings>` list (name/max/value/votes/default) instead of discarding all but the first positive value; the primary `rating` selection is unchanged and the detail page lists each source
+- [x] **NFO outline display** — the short `<outline>` synopsis backs up missing overviews and shows as a lead paragraph when it is not a prefix of the full plot
+- [x] **External ID links** — `unique_ids` render as IMDb/TMDB/TVDB title links (movie vs series aware) on the detail page
+- [x] **Localized actor thumbs** — actor thumbs resolve like posters at import (local files only; remote URLs are dropped, never fetched or hotlinked) and are served as presigned URLs over initial-letter avatars; actor/guest-star ordering now uses a stable sort
+- [x] **Presigned URL lifetime 24h, configurable** — local signer is no longer hardcoded to 1h (`auth.presign_expiry_hours` / `FYOM_AUTH_PRESIGN_EXPIRY_HOURS`, default 24); S3 stream default aligned to 24h (per-provider `sign_url_expire` still overrides), so long playback no longer outlives its stream URL
+- [x] **Default DB path fallback** — when the implicit binary-dir database location is not writable (e.g. a Nix store path under `nix run`), the working directory is used instead of failing to open the database
+- [x] **Nix package & NixOS module** — `nix run github:fyom-org/fyom`, flake `packages` built from the working tree, overlay/NixOS module (`services.fyom`) serving the tagged release source, with a hermetic fixed-output bun dependency build for the embedded SPA; documented in README/ARCHITECTURE
+- [x] **Trailer deliberately not handled** — NFO `<trailer>` is parsed but not stored or rendered (provider watch pages, not direct media; see the non-goals list in ARCHITECTURE)
+
 # Production: Scaling & Ecosystem
 
 > **⚠️ Historical snapshots — read before citing.** Production
