@@ -107,6 +107,8 @@ export interface MediaItem {
   original_title?: string;
   overview?: string;
   outline?: string;
+  premiered?: string;
+  release_date?: string;
   year?: number;
   poster_url?: string;
   backdrop_url?: string;

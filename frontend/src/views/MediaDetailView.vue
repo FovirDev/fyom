@@ -456,6 +456,7 @@ interface MediaItem {
   language?: string;
   country_code?: string;
   release_date?: string;
+  premiered?: string;
   end_date?: string;
   date_added?: string;
   playcount?: number;
@@ -791,10 +792,14 @@ const dateChips = computed<DateChip[]>(() => {
 
   const chips: DateChip[] = [];
 
-  if (media.release_date) {
+  // Premiered is the fallback premiere/air date when the NFO has no
+  // releasedate; episodes use their aired date in the facts row instead.
+  const releaseDate =
+    media.release_date || (media.type !== 'episode' ? media.premiered : undefined);
+  if (releaseDate) {
     chips.push({
       label: t('library.released'),
-      value: formatDateForLocale(media.release_date, media.release_date),
+      value: formatDateForLocale(releaseDate, releaseDate),
     });
   }
 
