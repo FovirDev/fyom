@@ -106,6 +106,7 @@ export interface MediaItem {
   title: string;
   original_title?: string;
   overview?: string;
+  outline?: string;
   year?: number;
   poster_url?: string;
   backdrop_url?: string;

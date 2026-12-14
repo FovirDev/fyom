@@ -202,9 +202,13 @@
         </div>
       </section>
 
-      <section v-if="item.overview" class="overview-section">
+      <section v-if="overviewDisplay.body" class="overview-section">
+        <p v-if="overviewDisplay.lead" class="overview-lead">
+          {{ overviewDisplay.lead }}
+        </p>
+
         <p class="overview" :class="{ collapsed: !overviewExpanded && overviewNeedsExpand }">
-          {{ item.overview }}
+          {{ overviewDisplay.body }}
         </p>
 
         <button
@@ -398,6 +402,7 @@ import type { ExternalPlayerInfo, MediaRatingItem } from '@/api/library';
 import EpisodeList from '@/components/EpisodeList.vue';
 import { findAdjacentEpisodes, formatEpisodeCode } from '@/lib/episodeNavigation';
 import { externalIdLinks } from '@/lib/externalIds';
+import { resolveOverviewDisplay } from '@/lib/overviewDisplay';
 import { getSafeApiErrorMessage, isRecord } from '@/lib/api/errors';
 import { resolveResourceUrl } from '@/lib/runtime/resource';
 import { isDesktopMode } from '@/lib/runtime/env';
@@ -436,6 +441,7 @@ interface MediaItem {
   logo_url?: string;
   tagline?: string;
   overview?: string;
+  outline?: string;
   rating?: number;
   user_rating?: number;
   duration?: number;
@@ -824,8 +830,12 @@ const visibleGuestStars = computed(() => {
   return Array.isArray(item.value?.guest_stars) ? item.value.guest_stars.slice(0, 12) : [];
 });
 
+const overviewDisplay = computed(() =>
+  resolveOverviewDisplay(item.value?.overview, item.value?.outline),
+);
+
 const overviewNeedsExpand = computed(() => {
-  return Boolean(item.value?.overview && item.value.overview.length > 280);
+  return overviewDisplay.value.body.length > 280;
 });
 
 const externalLinks = computed(() =>
@@ -1579,6 +1589,13 @@ a.external-id-chip:hover {
   margin: 8px 0 0;
   color: #ff8f8f;
   font-size: 12px;
+}
+
+.overview-lead {
+  margin: 0 0 8px;
+  color: #8888aa;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .overview-section,
