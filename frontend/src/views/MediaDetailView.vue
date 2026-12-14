@@ -65,6 +65,8 @@
           <div class="facts">
             <span v-if="item.year">{{ item.year }}</span>
 
+            <span v-if="item.type === 'episode' && item.aired">{{ formatDateForLocale(item.aired, item.aired) }}</span>
+
             <span v-if="item.mpaa" class="mpaa-badge">
               {{ item.mpaa }}
             </span>
@@ -254,21 +256,10 @@
           </span>
         </div>
 
-        <div class="episode-detail-meta">
-          <h2
-            v-if="episodeCode && !(prevEpisode || nextEpisode)"
-            class="episode-detail-number"
-          >
+        <div v-if="episodeCode && !(prevEpisode || nextEpisode)" class="episode-detail-meta">
+          <h2 v-if="episodeCode" class="episode-detail-number">
             {{ episodeCode }}
           </h2>
-
-          <span v-if="item.aired" class="episode-aired">
-            {{ $t('library.aired') }}{{ formatDateForLocale(item.aired, item.aired) }}
-          </span>
-
-          <span v-if="isFiniteNumber(item.rating)" class="episode-rating">
-            ★ {{ formatRating(item.rating) }}
-          </span>
         </div>
       </section>
 
@@ -1702,14 +1693,6 @@ a.external-id-chip:hover {
   padding: 4px 10px;
   font-size: 12px;
   font-weight: 900;
-}
-
-.episode-aired {
-  color: #777799;
-}
-
-.episode-rating {
-  color: #ffaa00;
 }
 
 
