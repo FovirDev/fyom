@@ -119,12 +119,6 @@
             </component>
           </div>
 
-          <div v-if="item.genres?.length" class="genres">
-            <span v-for="genre in item.genres" :key="genre" class="genre-tag">
-              {{ genre }}
-            </span>
-          </div>
-
           <div v-if="canPlayItem" class="action-row">
             <router-link :to="`/play/${item.id}`" class="play-btn">
               <span class="play-text">{{ playLabel }}</span>
@@ -222,6 +216,25 @@
         >
           {{ overviewExpanded ? $t('library.showLess') : $t('library.showMore') }}
         </button>
+      </section>
+
+      <section v-if="detailRows.length > 0" class="details-section">
+        <h3 class="section-subtitle">{{ $t('library.details') }}</h3>
+
+        <dl class="detail-rows">
+          <div v-for="row in detailRows" :key="row.label" class="detail-row">
+            <dt class="detail-label">{{ row.label }}</dt>
+            <dd class="detail-values">
+              <span
+                v-for="(value, index) in row.values"
+                :key="value + index"
+                class="genre-tag"
+              >
+                {{ value }}
+              </span>
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <section v-if="item.type === 'episode'" class="episode-detail-section">
@@ -423,6 +436,11 @@ interface MediaItem {
   date_added?: string;
   playcount?: number;
   genres?: string[];
+  directors?: string[];
+  credits?: string[];
+  studios?: string[];
+  countries?: string[];
+  tags?: string[];
   versions?: MediaVersionItem[];
   actors?: CastMember[];
   guest_stars?: CastMember[];
@@ -704,6 +722,30 @@ const metadataChips = computed<MetadataChip[]>(() => {
   }
 
   return chips;
+});
+
+interface DetailRow {
+  label: string;
+  values: string[];
+}
+
+const detailRows = computed<DetailRow[]>(() => {
+  const media = item.value;
+  if (!media) return [];
+
+  const rows: DetailRow[] = [];
+  const add = (label: string, values?: string[]): void => {
+    if (values && values.length > 0) rows.push({ label, values });
+  };
+
+  add(t('library.genres'), media.genres);
+  add(t('library.directors'), media.directors);
+  add(t('library.writers'), media.credits);
+  add(t('library.studios'), media.studios);
+  add(t('library.countries'), media.countries);
+  add(t('library.tags'), media.tags);
+
+  return rows;
 });
 
 const dateChips = computed<DateChip[]>(() => {
@@ -1265,8 +1307,7 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 .movie-meta-row,
-.movie-dates,
-.genres {
+.movie-dates {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
@@ -1293,11 +1334,6 @@ a.external-id-chip:hover {
 .movie-dates {
   margin-top: 8px;
 }
-
-.genres {
-  margin-top: 12px;
-}
-
 .meta-chip,
 .date-chip,
 .genre-tag {
@@ -1313,6 +1349,42 @@ a.external-id-chip:hover {
 .meta-chip,
 .genre-tag {
   padding: 4px 10px;
+}
+
+.detail-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.detail-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.detail-label {
+  color: #777799;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding-top: 5px;
+  text-transform: uppercase;
+}
+
+.detail-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .detail-row {
+    grid-template-columns: 84px 1fr;
+  }
 }
 
 .date-chip {
@@ -1484,6 +1556,7 @@ a.external-id-chip:hover {
 }
 
 .overview-section,
+.details-section,
 .cast-section,
 .guest-stars,
 .collection-section,
