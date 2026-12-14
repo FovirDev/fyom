@@ -318,7 +318,7 @@ server:
   mode: "release"
 
 database:
-  db_path: "./data/fyom.db" # empty = <binary-dir>/fyom.db; override with --db-path or FYOM_DB_PATH
+  db_path: "./data/fyom.db" # empty = <binary-dir>/fyom.db (working-directory fallback when unwritable, e.g. Nix store); override with --db-path or FYOM_DB_PATH
   max_open_conns: 25
   max_idle_conns: 5
   conn_max_lifetime_seconds: 300
@@ -340,7 +340,8 @@ are DB-managed via the admin UI/API (`/api/v1/admin/libraries`,
 
 Precedence: defaults < config file < `FYOM_*` env vars
 (e.g. `FYOM_SERVER_PORT`, `FYOM_AUTH_JWT_SECRET`,
-`FYOM_DATABASE_DB_PATH`, `FYOM_LOG_LEVEL`; `FYOM_DB_PATH` is an alias
+`FYOM_DATABASE_DB_PATH`, `FYOM_AUTH_PRESIGN_EXPIRY_HOURS`,
+`FYOM_LOG_LEVEL`; `FYOM_DB_PATH` is an alias
 for the db path) < CLI flags (`--db-path`, `--log-level`,
 `--log-format`). With no JWT secret configured, fyom generates a
 random one and persists it in the database on first startup — set
@@ -407,7 +408,7 @@ contract (auth, admin, system). Highlights:
 | `GET` | `/media/:id/stream` | Presigned stream (Range supported; signed URL, not JWT) |
 | `GET` | `/media/external-players` | Detected external players (desktop runtime only; 404 in serve mode) |
 | `POST` | `/media/:id/external-play` | Launch external player at saved position (desktop runtime only) |
-| `GET` | `/media/:id/poster` · `/backdrop` · `/logo` | Poster / backdrop / logo (signed URL) |
+| `GET` | `/media/:id/poster` · `/backdrop` · `/logo` · `/actor-thumb` | Poster / backdrop / logo / actor thumb (signed URL) |
 | `GET` | `/admin/*` | Stats, media, settings, libraries, permissions, providers (admin only) |
 | `GET` | `/health` · `/version` (also `/healthz`, `/readyz`) | Health check / build info |
 
