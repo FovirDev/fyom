@@ -24,3 +24,19 @@ export function resolveResourceUrl(raw?: string): string {
   // by the same-origin backend.
   return raw;
 }
+
+/**
+ * Absolutize a resource URL against the current page URL.
+ *
+ * Same-origin playback works with the relative form, but a copied
+ * stream URL must be absolute to be usable in another tab or an
+ * external player (mpv, VLC).
+ */
+export function absoluteResourceUrl(raw?: string): string {
+  if (!raw) return '';
+  try {
+    return new URL(raw, window.location.href).href;
+  } catch {
+    return raw;
+  }
+}

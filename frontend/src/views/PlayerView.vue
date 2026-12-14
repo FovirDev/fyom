@@ -424,7 +424,7 @@ import {
   playExternalMedia,
 } from '@/api/library';
 import type { ExternalSubtitle } from '@/api/library';
-import { resolveResourceUrl } from '@/lib/runtime/resource';
+import { absoluteResourceUrl, resolveResourceUrl } from '@/lib/runtime/resource';
 import { pickDefaultExternalSubtitle } from '@/lib/player/externalSubtitle';
 import {
   probePlaybackCapability,
@@ -726,7 +726,9 @@ async function launchExternalFromPlayer(): Promise<void> {
 function copyStreamUrl(): void {
   if (!streamUrl.value) return;
   if (navigator.clipboard) {
-    void navigator.clipboard.writeText(streamUrl.value).catch(function () {
+    // Copy the absolute URL: the raw value is a same-origin relative
+    // path that external players (mpv, VLC) cannot resolve.
+    void navigator.clipboard.writeText(absoluteResourceUrl(streamUrl.value)).catch(function () {
       return undefined;
     });
   }
@@ -735,7 +737,7 @@ function copyStreamUrl(): void {
 function downloadOriginal(): void {
   if (!streamUrl.value) return;
   const anchor = document.createElement('a');
-  anchor.href = streamUrl.value;
+  anchor.href = absoluteResourceUrl(streamUrl.value);
   anchor.download = '';
   anchor.click();
 }
