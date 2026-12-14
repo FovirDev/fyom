@@ -392,7 +392,7 @@ Per Q1 (adopt Recommend): **per-arch installers for v1** (matches soia; avoids u
 
 ---
 
-## 6. Phase 2 Sub-phase Decomposition (summary — full detail in ROADMAP.md)
+## 6. Phase 2 Sub-phase Decomposition (summary — full detail in docs/ROADMAP.md)
 
 The work decouples into 7 sub-phases, each independently shippable with a green test suite between them. The sub-phases are organized around the **fork + port-and-adapt** workflow:
 
@@ -418,8 +418,8 @@ Each sub-phase ends with: green `task lint` + `task test` (Go) + `pnpm test` (we
 - `FengZeng/soia` @ `9e22064` (v0.2.6)
 - `tsukinaha/tsukimi` @ `26.6.3`
 - fyom @ `dc7351b`
-- ROADMAP.md Phase 2 section
-- 9.7 guardrail contract (`ROADMAP.md` §9.7) — the locked frontend bridge
+- docs/ROADMAP.md Phase 2 section
+- 9.7 guardrail contract (`docs/ROADMAP.md` §9.7) — the locked frontend bridge
 - tsukimi LICENSE (GPL-3.0-only)
 - soia LICENSE (GPL-3.0-only)
 - fyom LICENSE (GPL-3.0-only)

@@ -6,7 +6,7 @@
 > types in `internal/model/`, and schema in `migrations/` override this
 > document (and the README) when they disagree. Historical migration
 > records (`docs/move-tauri-to-wails.md`, `docs/move-wails-to-mygo.md`,
-> Production Phases 1–3 in `ROADMAP.md`) describe past states and are
+> Production Phases 1–3 in `docs/ROADMAP.md`) describe past states and are
 > not current architecture.
 
 ## 1. Project Identity

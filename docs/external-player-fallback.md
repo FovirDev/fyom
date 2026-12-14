@@ -338,7 +338,7 @@ created and removed at runtime):
 
 ### Documents to update with the implementation
 
-- `ROADMAP.md` 9.10 (probe finding, fallback shipped, limitations).
+- `docs/ROADMAP.md` 9.10 (probe finding, fallback shipped, limitations).
 - `docs/ARCHITECTURE.md` desktop playback row.
 - `docs/desktop-config.md` if the implemented schema differs.
 - `docs/i18n.md` for the `playback_*` error family.
