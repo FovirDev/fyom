@@ -92,6 +92,14 @@ export interface ExternalPlayerInfo {
   start_supported?: boolean;
 }
 
+export interface MediaRatingItem {
+  name: string;
+  value: number;
+  max?: number;
+  votes?: number;
+  default?: boolean;
+}
+
 export interface MediaItem {
   id: string;
   type: 'movie' | 'show' | 'episode' | string;
@@ -101,6 +109,7 @@ export interface MediaItem {
   year?: number;
   poster_url?: string;
   backdrop_url?: string;
+  ratings?: MediaRatingItem[];
   file_name?: string;
   logo_url?: string;
   runtime?: number;

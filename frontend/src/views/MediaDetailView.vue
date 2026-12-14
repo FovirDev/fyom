@@ -376,7 +376,7 @@ import {
   playExternalMedia,
   setMediaStatus,
 } from '@/api/library';
-import type { ExternalPlayerInfo } from '@/api/library';
+import type { ExternalPlayerInfo, MediaRatingItem } from '@/api/library';
 import EpisodeList from '@/components/EpisodeList.vue';
 import { findAdjacentEpisodes, formatEpisodeCode } from '@/lib/episodeNavigation';
 import { externalIdLinks } from '@/lib/externalIds';
@@ -435,6 +435,7 @@ interface MediaItem {
   date_added?: string;
   playcount?: number;
   genres?: string[];
+  ratings?: MediaRatingItem[];
   directors?: string[];
   credits?: string[];
   studios?: string[];
@@ -732,6 +733,15 @@ const detailRows = computed<DetailRow[]>(() => {
   };
 
   add(t('library.genres'), media.genres);
+  if (media.ratings && media.ratings.length > 0) {
+    rows.push({
+      label: t('library.ratings'),
+      values: media.ratings.map(
+        (rating) =>
+          `${rating.name} ${formatRating(rating.value)}${rating.max ? `/${formatRating(rating.max)}` : ''}${rating.votes ? ` (${formatNumber(rating.votes)})` : ''}`,
+      ),
+    });
+  }
   add(t('library.directors'), media.directors);
   add(t('library.writers'), media.credits);
   add(t('library.studios'), media.studios);
