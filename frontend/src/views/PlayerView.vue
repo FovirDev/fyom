@@ -148,6 +148,29 @@
           <div class="controls-row" :aria-label="$t('player.controls')">
             <div class="control-group">
               <button
+                v-if="showEpisodeNav"
+                type="button"
+                class="icon-btn"
+                :disabled="!prevEpisode || !ready || busy"
+                :aria-label="$t('library.previousEpisode')"
+                :title="$t('library.previousEpisode')"
+                @click="prevEpisode && goToEpisode(prevEpisode.id)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect
+                    x="4"
+                    y="5"
+                    width="3"
+                    height="14"
+                    rx="1"
+                    fill="currentColor"
+                    stroke="none"
+                  />
+                  <path d="M20 5v14L9.5 12z" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+
+              <button
                 type="button"
                 class="icon-btn"
                 :disabled="!ready || busy"
@@ -177,6 +200,29 @@
                 </svg>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+
+              <button
+                v-if="showEpisodeNav"
+                type="button"
+                class="icon-btn"
+                :disabled="!nextEpisode || !ready || busy"
+                :aria-label="$t('library.nextEpisode')"
+                :title="$t('library.nextEpisode')"
+                @click="nextEpisode && goToEpisode(nextEpisode.id)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 5v14l10.5-7z" fill="currentColor" stroke="none" />
+                  <rect
+                    x="17"
+                    y="5"
+                    width="3"
+                    height="14"
+                    rx="1"
+                    fill="currentColor"
+                    stroke="none"
+                  />
                 </svg>
               </button>
 
@@ -417,13 +463,15 @@ import type {
 } from '@fyom-org/liberika-web';
 import {
   getApiErrorMessage,
+  getEpisodes,
   getExternalSubtitleText,
   getExternalSubtitles,
   getMediaDetail,
   setMediaProgress,
   playExternalMedia,
 } from '@/api/library';
-import type { ExternalSubtitle } from '@/api/library';
+import type { ExternalSubtitle, MediaItem } from '@/api/library';
+import { findAdjacentEpisodes } from '@/lib/episodeNavigation';
 import { absoluteResourceUrl, resolveResourceUrl } from '@/lib/runtime/resource';
 import { pickDefaultExternalSubtitle } from '@/lib/player/externalSubtitle';
 import {
@@ -473,6 +521,16 @@ const pipActive = ref(false);
 const mediaTitle = ref('');
 const streamUrl = ref('');
 const streamFileName = ref('');
+const siblingEpisodes = ref<MediaItem[]>([]);
+const adjacentEpisodes = computed(() => {
+  const id = mediaId.value;
+  if (!id || siblingEpisodes.value.length === 0) return {};
+  return findAdjacentEpisodes(siblingEpisodes.value, id);
+});
+const prevEpisode = computed(() => adjacentEpisodes.value.prev);
+const nextEpisode = computed(() => adjacentEpisodes.value.next);
+const showEpisodeNav = computed(() => Boolean(prevEpisode.value || nextEpisode.value));
+let switchingEpisode = false;
 const externalBusy = ref(false);
 const isDesktop = isDesktopMode();
 const controlsVisible = ref(true);
@@ -581,8 +639,9 @@ async function markPlayed(): Promise<void> {
   }
 }
 
-async function initializeBrowserPlayback(): Promise<void> {
+async function initializeBrowserPlayback(autoplay = false): Promise<void> {
   const id = mediaId.value;
+  siblingEpisodes.value = [];
   if (!id) {
     error.value = t('player.invalidMediaId');
     loading.value = false;
@@ -639,6 +698,8 @@ async function initializeBrowserPlayback(): Promise<void> {
       playing.value = false;
       currentTime.value = duration.value;
       showControls();
+      const next = nextEpisode.value;
+      if (next) void goToEpisode(next.id);
     });
     player.addEventListener('error', (event) => {
       error.value = errorMessage((event as CustomEvent<Error>).detail, t('player.playbackFailed'));
@@ -654,6 +715,12 @@ async function initializeBrowserPlayback(): Promise<void> {
     await loadExternalSubtitles(player);
     ready.value = true;
     statusMessage.value = t('player.readyToPlay');
+    if (item.type === 'episode' && item.show_id) {
+      void fetchSiblingEpisodes(item.show_id, id);
+    }
+    if (autoplay) {
+      await player.play();
+    }
   } catch (err) {
     console.error('[player] failed to initialize Liberika playback:', err);
     error.value = errorMessage(err, t('player.browserPlaybackFailed'));
@@ -695,6 +762,30 @@ async function destroyBrowserPlayer(replaceCanvas: boolean): Promise<void> {
 
   if (replaceCanvas) {
     canvasKey.value += 1;
+  }
+}
+
+async function fetchSiblingEpisodes(showId: string, forId: string): Promise<void> {
+  try {
+    const episodes = await getEpisodes(showId);
+    if (mediaId.value !== forId) return;
+    siblingEpisodes.value = episodes;
+  } catch {
+    // Prev/next navigation is best-effort: a failed list hides it.
+    if (mediaId.value === forId) siblingEpisodes.value = [];
+  }
+}
+
+async function goToEpisode(id: string): Promise<void> {
+  if (!id || id === mediaId.value || switchingEpisode) return;
+  switchingEpisode = true;
+  markedPlayed = false;
+  try {
+    await router.replace(`/play/${id}`);
+    await destroyBrowserPlayer(true);
+    await initializeBrowserPlayback(true);
+  } finally {
+    switchingEpisode = false;
   }
 }
 
