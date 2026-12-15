@@ -12,6 +12,7 @@ import (
 
 	"github.com/fyom/fyom/internal/config"
 	"github.com/fyom/fyom/internal/desktop"
+	"github.com/fyom/fyom/internal/playback"
 	"github.com/fyom/fyom/internal/repository"
 	"github.com/fyom/fyom/internal/server"
 	"github.com/fyom/fyom/internal/version"
@@ -20,10 +21,11 @@ import (
 // DesktopRuntime holds the initialized application state for desktop mode.
 // It exposes Startup/Shutdown lifecycle hooks for the desktop shell.
 type DesktopRuntime struct {
-	cfg    *config.Config
-	db     *repository.DB
-	router *server.Server
-	logger *slog.Logger
+	cfg       *config.Config
+	db        *repository.DB
+	router    *server.Server
+	logger    *slog.Logger
+	playerCfg playback.Config
 }
 
 // NewDesktopRuntime initializes backend services: config, database, router.
@@ -109,10 +111,11 @@ func NewDesktopRuntime(ctx context.Context, dbPath, logLevel, logFormat string) 
 	)
 
 	return &DesktopRuntime{
-		cfg:    cfg,
-		db:     db,
-		router: srv,
-		logger: log,
+		cfg:       cfg,
+		db:        db,
+		router:    srv,
+		logger:    log,
+		playerCfg: desktopCfg.Player,
 	}, nil
 }
 
