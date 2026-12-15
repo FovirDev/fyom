@@ -1661,6 +1661,10 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   height: 100%;
+  /* Without this the browser claims vertical drags as scrolls and cancels
+     the pointer stream after a few px, so brightness/volume swipes only
+     nudge the value per stroke instead of following the finger. */
+  touch-action: none;
 }
 
 .top-bar {
@@ -1799,6 +1803,7 @@ onBeforeUnmount(() => {
 }
 
 .gesture-chip {
+  pointer-events: none;
   position: absolute;
   top: 76px;
   left: 50%;
