@@ -349,7 +349,8 @@ func (a *App) embeddedControls(p *mpvplayer.Player, snap mpvplayer.Snapshot, see
 				}
 			}
 			if len(subs) != 0 {
-				options := []string{"-1"}
+				options := make([]string, 0, 1+len(subs))
+				options = append(options, "-1")
 				for _, t := range subs {
 					options = append(options, strconv.FormatInt(t.ID, 10))
 				}
@@ -366,7 +367,8 @@ func (a *App) embeddedControls(p *mpvplayer.Player, snap mpvplayer.Snapshot, see
 				}).Label("Subtitle track")
 			}
 			if len(auds) != 0 {
-				options := []string{"-1"}
+				options := make([]string, 0, 1+len(auds))
+				options = append(options, "-1")
 				for _, t := range auds {
 					options = append(options, strconv.FormatInt(t.ID, 10))
 				}

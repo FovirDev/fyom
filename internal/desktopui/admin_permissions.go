@@ -26,14 +26,14 @@ func (a *App) adminPermissionsPage() {
 		ui.Errored(a.errorBox(), func() {
 			ui.Loading(a.loadingBox(), func() {
 				ui.Dynamic(func() {
-					a.permissionsMatrix(entries.Get(), refreshIx)
+					a.permissionsMatrix(entries.Get())
 				})
 			})
 		})
 	})
 }
 
-func (a *App) permissionsMatrix(rows []client.PermissionEntry, refreshIx *ui.Signal[int]) {
+func (a *App) permissionsMatrix(rows []client.PermissionEntry) {
 	users := []permUser{}
 	libs := []client.AdminLibrary{}
 	seenUser := map[string]bool{}
@@ -53,7 +53,7 @@ func (a *App) permissionsMatrix(rows []client.PermissionEntry, refreshIx *ui.Sig
 	}
 
 	setAll := func(u permUser, want bool) {
-		updates := []client.PermissionUpdate{}
+		updates := make([]client.PermissionUpdate, 0, len(libs))
 		for _, l := range libs {
 			updates = append(updates, client.PermissionUpdate{UserID: u.id, LibraryID: l.ID, CanView: want})
 		}

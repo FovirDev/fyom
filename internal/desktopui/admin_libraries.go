@@ -67,7 +67,7 @@ func (a *App) adminLibrariesPage() {
 		return &adminLibBundle{libs: libs, providers: providers, settings: settings}, nil
 	})
 
-	pollJob := func(jobID string) {}
+	var pollJob func(string)
 	pollJob = func(jobID string) {
 		a.mutate(func() error {
 			job, err := a.api.GetJob(context.Background(), jobID)
@@ -220,7 +220,7 @@ func (a *App) adminLibrariesPage() {
 }
 
 func (a *App) libraryForm(b *adminLibBundle, fName, fType, fProvider, fSource, fMeta, editingID, formErr *ui.Signal[string], submit func()) {
-	providerIDs := []string{}
+	providerIDs := make([]string, 0, len(b.providers))
 	for _, p := range b.providers {
 		providerIDs = append(providerIDs, p.ID)
 	}

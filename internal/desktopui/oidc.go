@@ -63,9 +63,9 @@ func (a *App) startOIDC(errText *ui.Signal[string]) {
 		providerErr := q.Get("error")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if providerErr != "" || code == "" {
-			fmt.Fprintln(w, "fyom sign-in was cancelled or failed. You can close this window.")
+			_, _ = fmt.Fprintln(w, "fyom sign-in was cancelled or failed. You can close this window.")
 		} else {
-			fmt.Fprintln(w, "fyom sign-in complete. You can close this window.")
+			_, _ = fmt.Fprintln(w, "fyom sign-in complete. You can close this window.")
 		}
 		post(func() { a.handleOIDCRedirect(code, state, providerErr, errText) })
 	})

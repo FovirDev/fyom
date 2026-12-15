@@ -144,9 +144,7 @@ func (a *App) registerView() {
 			errText.Set(a.T("auth.usernameRequired"))
 			return
 		}
-		if len(u) >= 3 && safeUsername(u) {
-			// valid
-		} else {
+		if !atLeast(len(u), 3) || !safeUsername(u) {
 			errText.Set(a.T("auth.usernameInvalid"))
 			return
 		}
@@ -154,9 +152,7 @@ func (a *App) registerView() {
 			errText.Set(a.T("auth.passwordRequired"))
 			return
 		}
-		if len(p) >= 6 {
-			// valid
-		} else {
+		if !atLeast(len(p), 6) {
 			errText.Set(a.T("auth.passwordShort"))
 			return
 		}

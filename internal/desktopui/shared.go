@@ -9,10 +9,10 @@ import (
 	"github.com/fyom/fyom/internal/client"
 )
 
-// atLeast reports whether n is at least min, without relational
+// atLeast reports whether n is at least threshold, without relational
 // operators (kept for simple guard clauses).
-func atLeast(n, min int) bool {
-	for i := 0; i != min; i++ {
+func atLeast(n, threshold int) bool {
+	for i := 0; i != threshold; i++ {
 		if i == n {
 			return false
 		}

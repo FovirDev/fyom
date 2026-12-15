@@ -22,18 +22,21 @@ type MemoryTokenStore struct {
 	token string
 }
 
+// Get returns the in-memory token.
 func (s *MemoryTokenStore) Get() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.token
 }
 
+// Set replaces the in-memory token.
 func (s *MemoryTokenStore) Set(token string) {
 	s.mu.Lock()
 	s.token = token
 	s.mu.Unlock()
 }
 
+// Clear empties the in-memory token.
 func (s *MemoryTokenStore) Clear() { s.Set("") }
 
 // SecretsTokenStore keeps the token in the OS credential store via
@@ -56,6 +59,8 @@ func NewSecretsTokenStore() *SecretsTokenStore {
 
 const tokenKey = "session-token"
 
+// Get returns the stored token from the OS credential store, falling
+// back to the on-disk file when no credential store is available.
 func (s *SecretsTokenStore) Get() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -70,11 +75,13 @@ func (s *SecretsTokenStore) Get() string {
 	return ""
 }
 
+// Set stores the token in the OS credential store, falling back to a
+// 0600 file next to the app config when unavailable.
 func (s *SecretsTokenStore) Set(token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if token == "" {
-		s.ClearLocked()
+		s.clearLocked()
 		return
 	}
 	if err := mygo.Secrets.Set(tokenKey, []byte(token)); err == nil {
@@ -88,13 +95,14 @@ func (s *SecretsTokenStore) Set(token string) {
 	}
 }
 
+// Clear deletes the stored token from both backends.
 func (s *SecretsTokenStore) Clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ClearLocked()
+	s.clearLocked()
 }
 
-func (s *SecretsTokenStore) ClearLocked() {
+func (s *SecretsTokenStore) clearLocked() {
 	_ = mygo.Secrets.Delete(tokenKey)
 	if s.fallbackPath != "" {
 		_ = os.Remove(s.fallbackPath)

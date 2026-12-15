@@ -90,9 +90,7 @@ func (a *App) passwordSection() {
 			errText.Set(a.T("auth.passwordRequired"))
 			return
 		}
-		if atLeast(len(newPw.Peek()), 6) {
-			// valid length
-		} else {
+		if !atLeast(len(newPw.Peek()), 6) {
 			errText.Set(a.T("auth.passwordShort"))
 			return
 		}
