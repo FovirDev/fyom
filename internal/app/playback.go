@@ -3,10 +3,16 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 
+	"github.com/fyom/fyom/internal/client"
 	"github.com/fyom/fyom/internal/playback"
 	"github.com/fyom/fyom/internal/provider"
 	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom/fyom/internal/service"
 	"github.com/fyom/fyom/pkg/presign"
 )
 
@@ -36,6 +42,79 @@ func (r *DesktopRuntime) ResolvePlaybackSource(ctx context.Context, itemID strin
 		return "", err
 	}
 	return target.Value, nil
+}
+
+var subtitleExts = map[string]bool{
+	".ass": true, ".ssa": true, ".srt": true, ".vtt": true, ".sup": true,
+}
+
+// matchExternalSubtitles returns the subtitle filenames in names that
+// belong to this exact media file: same directory stem followed by a
+// dot separator (group/language tags allowed). The dot boundary is
+// what keeps S1E10 files out of S1E1's list, unlike mpv's fuzzy
+// prefix matching.
+func matchExternalSubtitles(mediaPath string, names []string) []string {
+	base := filepath.Base(mediaPath)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	out := []string{}
+	for _, name := range names {
+		if name == base {
+			continue
+		}
+		dot := strings.LastIndex(name, ".")
+		if dot == -1 {
+			continue
+		}
+		if !subtitleExts[strings.ToLower(name[dot:])] {
+			continue
+		}
+		if strings.HasPrefix(name, stem+".") {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ResolveSubtitleFiles lists external subtitle files belonging to
+// the item's local media file, using the same Jellyfin-style parsing
+// as the web player's sidecar listing (language/default flags), plus
+// any .sup sidecars the web formats exclude but libmpv can play.
+// Remote (URL) targets have no sidecar files and return nil.
+func (r *DesktopRuntime) ResolveSubtitleFiles(ctx context.Context, itemID string) ([]client.SubtitleFile, error) {
+	src, err := r.ResolvePlaybackSource(ctx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsAbs(src) {
+		return nil, nil
+	}
+	dir := filepath.Dir(src)
+	base := filepath.Base(src)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	subs := service.FindExternalSubtitles(dir, stem)
+	out := make([]client.SubtitleFile, 0, len(subs))
+	seen := make(map[string]bool, len(subs))
+	for _, sub := range subs {
+		out = append(out, client.SubtitleFile{Path: sub.Path, Language: sub.Language, Default: sub.Default})
+		seen[sub.Path] = true
+	}
+	entries, err := os.ReadDir(dir)
+	if err == nil {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if !e.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+		for _, name := range matchExternalSubtitles(src, names) {
+			full := filepath.Join(dir, name)
+			if !seen[full] && strings.HasSuffix(strings.ToLower(name), ".sup") {
+				out = append(out, client.SubtitleFile{Path: full})
+			}
+		}
+	}
+	return out, nil
 }
 
 // playbackService builds the playback service with a provider

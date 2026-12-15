@@ -56,6 +56,14 @@ type OIDCConfig struct {
 	DisplayName string `json:"display_name"`
 }
 
+// SubtitleFile is one external subtitle sidecar resolved for the
+// embedded desktop player (path stays inside the desktop process).
+type SubtitleFile struct {
+	Path     string
+	Language string
+	Default  bool
+}
+
 // NativeOIDCStart mirrors POST /api/v1/auth/oidc/native/start.
 type NativeOIDCStart struct {
 	AuthURL   string `json:"auth_url"`
