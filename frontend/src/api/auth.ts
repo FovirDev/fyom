@@ -205,6 +205,9 @@ export async function updatePreferences(payload: UpdatePreferencesPayload): Prom
     '/auth/me/preferences',
     {
       preferred_language: payload.preferred_language,
+      ...(payload.preferred_audio_langs !== undefined
+        ? { preferred_audio_langs: payload.preferred_audio_langs }
+        : {}),
     },
     {
       authFailureMode: 'soft',

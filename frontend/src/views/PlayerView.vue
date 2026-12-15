@@ -490,6 +490,7 @@ import type { ExternalSubtitle, MediaItem } from '@/api/library';
 import { findAdjacentEpisodes } from '@/lib/episodeNavigation';
 import { absoluteResourceUrl, resolveResourceUrl } from '@/lib/runtime/resource';
 import { pickDefaultExternalSubtitle } from '@/lib/player/externalSubtitle';
+import { pickDefaultAudioTrack } from '@/lib/player/audioTrack';
 import {
   probePlaybackCapability,
   probeWebGL2InWorker,
@@ -753,6 +754,18 @@ async function initializeBrowserPlayback(autoplay = false): Promise<void> {
     const info = await player.open(resolveResourceUrl(rawStreamUrl));
     updateMediaInfo(info);
     await loadExternalSubtitles(player);
+    const chosenAudio = pickDefaultAudioTrack(audioTracks.value, {
+      originLanguage: item.language,
+      preferredAudioLangs: userStore.preferredAudioLangs,
+      locale: locale.value,
+    });
+    if (chosenAudio && chosenAudio.id !== info.audioTrack) {
+      try {
+        await player.selectAudio(chosenAudio.id);
+      } catch (err) {
+        console.warn('[player] failed to apply default audio track:', err);
+      }
+    }
     ready.value = true;
     statusMessage.value = t('player.readyToPlay');
     if (item.type === 'episode' && item.show_id) {

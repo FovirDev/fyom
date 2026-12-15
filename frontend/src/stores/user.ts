@@ -1,9 +1,18 @@
 import { defineStore } from 'pinia';
+import { parseAudioLangPrefs } from '@/lib/player/audioTrack';
 import { computed, ref } from 'vue';
-import { login, exchangeOIDCCode, getMe, changePassword, updatePreferences, type User } from '@/api/auth';
+import {
+  login,
+  exchangeOIDCCode,
+  getMe,
+  changePassword,
+  updatePreferences,
+  type User,
+} from '@/api/auth';
 import { setGlobalLocale, isSupportedLocale } from '@/composables/useLocale';
 
-export type AuthStatus = 'unknown' | 'rehydrating' | 'authenticated' | 'guest' | 'anonymous' | 'error';
+export type AuthStatus =
+  'unknown' | 'rehydrating' | 'authenticated' | 'guest' | 'anonymous' | 'error';
 
 interface AuthEventDetail {
   status?: number;
@@ -138,6 +147,21 @@ export const useUserStore = defineStore('user', () => {
    * On success, the global i18n locale is also updated (hot-swap, no refresh).
    * On failure, the locale is NOT changed — the user sees an error and can retry.
    */
+  const preferredAudioLangs = computed(() =>
+    parseAudioLangPrefs(user.value?.preferred_audio_langs)
+  );
+
+  async function updatePreferredAudioLangs(raw: string): Promise<void> {
+    if (!user.value) {
+      throw new Error('Cannot update preferences: no authenticated user.');
+    }
+    const updatedUser = await updatePreferences({
+      preferred_language: user.value.preferred_language ?? '',
+      preferred_audio_langs: raw,
+    });
+    user.value = updatedUser;
+  }
+
   async function updatePreferredLanguage(language: string): Promise<void> {
     if (!user.value) {
       throw new Error('Cannot update preferences: no authenticated user.');
@@ -458,6 +482,8 @@ export const useUserStore = defineStore('user', () => {
     completeOIDCLogin,
     updatePassword,
     updatePreferredLanguage,
+    preferredAudioLangs,
+    updatePreferredAudioLangs,
     logout,
   };
 });

@@ -17,7 +17,9 @@
         <p class="error">{{ loadError }}</p>
       </div>
 
-      <button type="button" class="secondary-btn" @click="loadProfile">{{ $t('common.retry') }}</button>
+      <button type="button" class="secondary-btn" @click="loadProfile">
+        {{ $t('common.retry') }}
+      </button>
     </section>
 
     <section v-else-if="currentUser" class="card">
@@ -44,7 +46,6 @@
           {{ currentUser.role }}
         </span>
       </div>
-
     </section>
 
     <section class="card">
@@ -80,6 +81,33 @@
         <LanguageSwitcher variant="full" />
       </div>
 
+      <div v-if="userStore.user && !userStore.isGuest" class="pref-row">
+        <div>
+          <span class="pref-label">{{ $t('profile.preferredAudioLangs') }}</span>
+          <p class="hint">
+            {{ $t('profile.preferredAudioLangsHint') }}
+          </p>
+        </div>
+
+        <span class="audio-langs-control">
+          <input
+            v-model="audioLangsInput"
+            class="input audio-langs-input"
+            placeholder="ja, en"
+            :disabled="prefSaving"
+            @keyup.enter="saveAudioLangs"
+          />
+          <button
+            type="button"
+            class="secondary-btn"
+            :disabled="prefSaving"
+            @click="saveAudioLangs"
+          >
+            {{ $t('common.save') }}
+          </button>
+        </span>
+      </div>
+
       <p v-if="prefMessage" class="msg">
         {{ prefMessage }}
       </p>
@@ -110,7 +138,11 @@
               type="button"
               class="password-toggle"
               :disabled="passwordSaving || oldPassword.length === 0"
-              :aria-label="showOldPassword ? $t('profile.hideCurrentPassword') : $t('profile.showCurrentPassword')"
+              :aria-label="
+                showOldPassword
+                  ? $t('profile.hideCurrentPassword')
+                  : $t('profile.showCurrentPassword')
+              "
               @click="showOldPassword = !showOldPassword"
             >
               {{ showOldPassword ? $t('auth.hide') : $t('auth.show') }}
@@ -143,7 +175,11 @@
               type="button"
               class="password-toggle"
               :disabled="passwordSaving || newPassword.length === 0"
-              :aria-label="showNewPassword ? $t('auth.forceChangeHideNewPassword') : $t('auth.forceChangeShowNewPassword')"
+              :aria-label="
+                showNewPassword
+                  ? $t('auth.forceChangeHideNewPassword')
+                  : $t('auth.forceChangeShowNewPassword')
+              "
               @click="showNewPassword = !showNewPassword"
             >
               {{ showNewPassword ? $t('auth.hide') : $t('auth.show') }}
@@ -177,7 +213,9 @@
               class="password-toggle"
               :disabled="passwordSaving || confirmPassword.length === 0"
               :aria-label="
-                showConfirmPassword ? $t('auth.forceChangeHideConfirm') : $t('auth.forceChangeShowConfirm')
+                showConfirmPassword
+                  ? $t('auth.forceChangeHideConfirm')
+                  : $t('auth.forceChangeShowConfirm')
               "
               @click="showConfirmPassword = !showConfirmPassword"
             >
@@ -223,6 +261,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import type { User } from '@/api/auth';
 import { useUserStore } from '@/stores/user';
+import { isValidAudioLangList, parseAudioLangPrefs } from '@/lib/player/audioTrack';
 import { getSafeApiErrorMessage, isUnauthorizedOrForbidden } from '@/lib/api/errors';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 
@@ -254,6 +293,7 @@ const showConfirmPassword = ref(false);
 
 const prefSaving = ref(false);
 const prefMessage = ref('');
+const audioLangsInput = ref('');
 const seasonsExpanded = ref(true);
 
 const loggingOut = ref(false);
@@ -306,6 +346,29 @@ function saveSeasonsPref(): void {
   }
 }
 
+async function saveAudioLangs(): Promise<void> {
+  if (!isValidAudioLangList(audioLangsInput.value)) {
+    prefMessage.value = t('profile.audioLangsInvalid');
+    return;
+  }
+
+  prefSaving.value = true;
+  prefMessage.value = '';
+
+  try {
+    await userStore.updatePreferredAudioLangs(audioLangsInput.value);
+    prefMessage.value = t('profile.preferenceSaved');
+  } catch {
+    prefMessage.value = t('profile.preferenceSaveFailed');
+  } finally {
+    prefSaving.value = false;
+  }
+}
+
+function syncAudioLangsInput(): void {
+  audioLangsInput.value = parseAudioLangPrefs(userStore.user?.preferred_audio_langs).join(', ');
+}
+
 async function loadProfile(): Promise<void> {
   loading.value = true;
   loadError.value = '';
@@ -313,6 +376,7 @@ async function loadProfile(): Promise<void> {
   try {
     if (userStore.user) {
       profile.value = userStore.user;
+      syncAudioLangsInput();
       return;
     }
 
@@ -324,6 +388,7 @@ async function loadProfile(): Promise<void> {
     }
 
     profile.value = userStore.user;
+    syncAudioLangsInput();
   } catch (unknownError) {
     loadError.value = getSafeApiErrorMessage(unknownError, 'profile.loadFailed');
   } finally {
@@ -825,5 +890,13 @@ h3 {
   .input {
     transition: none;
   }
+}
+.audio-langs-control {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.audio-langs-input {
+  width: 190px;
 }
 </style>
