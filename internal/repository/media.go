@@ -633,6 +633,72 @@ func (r *MediaRepository) GetImportSignature(ctx context.Context, id string) (st
 	return stringFromNullString(sig), nil
 }
 
+// LibraryItemPath is the minimal per-item location/status row the
+// importer needs for scan-time missing reconciliation.
+type LibraryItemPath struct {
+	ID       string
+	FilePath string
+	RootPath string
+	Status   string
+}
+
+// ListLibraryItemPaths returns id/path/status for every item in a library.
+func (r *MediaRepository) ListLibraryItemPaths(ctx context.Context, libraryID string) ([]LibraryItemPath, error) {
+	rows, err := r.db.QueryContext(ctx,
+		"SELECT id, COALESCE(file_path, ''), COALESCE(root_path, ''), COALESCE(status, '') FROM media_items WHERE library_id = ?",
+		libraryID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []LibraryItemPath
+	for rows.Next() {
+		var it LibraryItemPath
+		if err := rows.Scan(&it.ID, &it.FilePath, &it.RootPath, &it.Status); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// MarkItemsMissing sets status='missing' for the given item IDs.
+func (r *MediaRepository) MarkItemsMissing(ctx context.Context, ids []string) error {
+	return r.markItemsStatus(ctx, ids, "missing")
+}
+
+// MarkItemsAvailable sets status='available' for the given item IDs.
+func (r *MediaRepository) MarkItemsAvailable(ctx context.Context, ids []string) error {
+	return r.markItemsStatus(ctx, ids, "available")
+}
+
+// markItemsStatus updates status in chunks so the IN list stays well
+// under SQLite's variable limit on huge libraries.
+func (r *MediaRepository) markItemsStatus(ctx context.Context, ids []string, status string) error {
+	const chunk = 500
+	for start := 0; start < len(ids); start += chunk {
+		end := start + chunk
+		if end > len(ids) {
+			end = len(ids)
+		}
+		batch := ids[start:end]
+		placeholders := make([]string, len(batch))
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, status)
+		for i, id := range batch {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		query := "UPDATE media_items SET status = ? WHERE id IN (" + strings.Join(placeholders, ",") + ")"
+		if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // FindByRootPath returns the ID of a media item matching the given
 // library_id, root_path, and type. Returns empty string if not found.
 // Used for show lookups where file_path is empty and root_path is the show directory.

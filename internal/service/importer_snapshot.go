@@ -6,12 +6,20 @@ import (
 )
 
 // buildSnapshot recursively reads the directory tree starting at rootPath
-// and returns a tree of FSNode objects.
-func (imp *Importer) buildSnapshot(ctx context.Context, rootPath string) (*FSNode, error) {
-	return imp.buildSnapshotRecursive(ctx, rootPath)
+// and returns a tree of FSNode objects. Directories that cannot be read
+// are skipped (their subtree is absent from the tree) and reported in
+// failedDirs so later stages (missing-item reconciliation) never treat
+// their contents as deleted. A failure to read the root itself is an error.
+func (imp *Importer) buildSnapshot(ctx context.Context, rootPath string) (*FSNode, []string, error) {
+	var failedDirs []string
+	node, err := imp.buildSnapshotRecursive(ctx, rootPath, &failedDirs)
+	if err != nil {
+		return nil, nil, err
+	}
+	return node, failedDirs, nil
 }
 
-func (imp *Importer) buildSnapshotRecursive(ctx context.Context, dirPath string) (*FSNode, error) {
+func (imp *Importer) buildSnapshotRecursive(ctx context.Context, dirPath string, failedDirs *[]string) (*FSNode, error) {
 	entries, err := imp.fs.ReadDir(ctx, dirPath)
 	if err != nil {
 		return nil, err
@@ -32,9 +40,11 @@ func (imp *Importer) buildSnapshotRecursive(ctx context.Context, dirPath string)
 		fullPath := imp.fs.Join(dirPath, entry.Name)
 
 		if entry.IsDir {
-			childNode, err := imp.buildSnapshotRecursive(ctx, fullPath)
+			childNode, err := imp.buildSnapshotRecursive(ctx, fullPath, failedDirs)
 			if err != nil {
-				// Skip directories we can't read
+				// Skip directories we can't read, but remember them:
+				// their contents must not be reconciled as missing.
+				*failedDirs = append(*failedDirs, fullPath)
 				continue
 			}
 			node.Children = append(node.Children, childNode)

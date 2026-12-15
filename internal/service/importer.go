@@ -77,7 +77,7 @@ func (imp *Importer) ImportLibrary(ctx context.Context, libraryID string) (*mode
 	startTime := time.Now()
 
 	// Stage 1: Build filesystem snapshot
-	rootNode, err := imp.buildSnapshot(ctx, sourcePath)
+	rootNode, failedDirs, err := imp.buildSnapshot(ctx, sourcePath)
 	if err != nil {
 		slog.Error("import snapshot failed", "library_id", libraryID, "source_path", sourcePath, "error", err)
 		return nil, err
@@ -99,6 +99,7 @@ func (imp *Importer) ImportLibrary(ctx context.Context, libraryID string) (*mode
 	reconResult, err := imp.reconcileCandidates(ctx, classResult.Candidates, nil)
 
 	summary := imp.buildImportSummary(startTime, classResult, reconResult, err)
+	imp.applyMissingReconciliation(ctx, classResult.Candidates, failedDirs, summary)
 	imp.logImportFinished("", summary)
 	return summary, nil
 }
@@ -138,6 +139,8 @@ func (imp *Importer) logImportFinished(jobID string, summary *model.ImportSummar
 		"imported_items", summary.ImportedItems,
 		"updated_items", summary.UpdatedItems,
 		"unchanged_items", summary.UnchangedItems,
+		"missing_marked", summary.MissingMarked,
+		"restored_items", summary.RestoredItems,
 		"skipped_files", summary.SkippedFiles,
 		"duration_ms", summary.Duration.Milliseconds(),
 	)
@@ -203,7 +206,7 @@ func (imp *Importer) runImport(ctx context.Context, jobID, sourcePath string) {
 	slog.Info("import scan started", "job_id", jobID, "library_id", imp.libraryID, "source_path", sourcePath)
 
 	// Stage 1: Build filesystem snapshot
-	rootNode, err := imp.buildSnapshot(ctx, sourcePath)
+	rootNode, failedDirs, err := imp.buildSnapshot(ctx, sourcePath)
 	if err != nil {
 		if ctx.Err() != nil {
 			markCancelled(0)
@@ -260,6 +263,7 @@ func (imp *Importer) runImport(ctx context.Context, jobID, sourcePath string) {
 	done := reconResult.DoneCandidates
 	_ = imp.jobRepo.UpdateProgress(dbCtx, jobID, total, done, "done", ImportStageDone)
 	summary := imp.buildImportSummary(startTime, classResult, reconResult, nil)
+	imp.applyMissingReconciliation(ctx, classResult.Candidates, failedDirs, summary)
 	_ = imp.jobRepo.UpdateSummary(dbCtx, jobID, summary)
 	imp.logImportFinished(jobID, summary)
 }

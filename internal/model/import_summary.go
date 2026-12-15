@@ -10,6 +10,8 @@ type ImportSummary struct {
 	ImportedItems  int           `json:"imported_items"`
 	UpdatedItems   int           `json:"updated_items"`
 	UnchangedItems int           `json:"unchanged_items"`
+	MissingMarked  int           `json:"missing_marked"`
+	RestoredItems  int           `json:"restored_items"`
 	SkippedFiles   int           `json:"skipped_files"`
 	ParseWarnings  []string      `json:"parse_warnings"`
 	Duration       time.Duration `json:"duration_ms"`
