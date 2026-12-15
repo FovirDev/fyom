@@ -1,0 +1,412 @@
+// Package desktopui implements the fyom native desktop UI: a MyGo
+// native (ui.View) frontend sharing the same /api/v1 backend as the
+// Vue web UI (fyom-server). It is used only by the desktop build;
+// the web build keeps serving the Vue SPA.
+package desktopui
+
+import (
+	"context"
+	"strings"
+	"sync"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/fyom/fyom/internal/client"
+)
+
+// API is the subset of the API client the native UI uses. Tests
+// substitute a fake; production wires client.Client.
+type API interface {
+	SystemStatus(ctx context.Context) (*client.SystemStatus, error)
+	Login(ctx context.Context, username, password string) (*client.LoginData, error)
+	Register(ctx context.Context, username, password string) (*client.LoginData, error)
+	Me(ctx context.Context) (*client.User, error)
+	ChangePassword(ctx context.Context, oldPassword, newPassword string) error
+	UpdatePreferences(ctx context.Context, language string) (*client.User, error)
+	OIDCConfig(ctx context.Context) (*client.OIDCConfig, error)
+	ListMedia(ctx context.Context, p client.ListParams) (*client.MediaList, error)
+	Genres(ctx context.Context, p client.ListParams) ([]string, error)
+	ContinueWatching(ctx context.Context) ([]client.MediaItem, error)
+	MediaDetail(ctx context.Context, id string) (*client.MediaItem, error)
+	Episodes(ctx context.Context, showID string) ([]client.MediaItem, error)
+	Libraries(ctx context.Context) ([]client.Library, error)
+	SetStatus(ctx context.Context, id, status string) error
+	GetProgress(ctx context.Context, id string) (*client.Progress, error)
+	SetProgress(ctx context.Context, id string, p client.Progress) error
+	MarkPlayed(ctx context.Context, id string) error
+	ExternalPlayers(ctx context.Context) ([]client.ExternalPlayer, error)
+	ExternalPlay(ctx context.Context, id, player string) (*client.ExternalPlayResult, error)
+	FetchBytes(ctx context.Context, rawurl string) ([]byte, error)
+	SetToken(token string)
+	Logout()
+	// Admin surface (all RequireAdmin on the backend).
+	AdminStats(ctx context.Context) (*client.AdminStats, error)
+	AdminImportJobs(ctx context.Context, page, limit int) (*client.ImportJobList, error)
+	AdminSettings(ctx context.Context) (map[string]string, error)
+	UpdateAdminSettings(ctx context.Context, values map[string]string) error
+	AdminMedia(ctx context.Context, p client.AdminMediaParams) (*client.AdminMediaList, error)
+	AdminDeleteMedia(ctx context.Context, id string) error
+	AdminMissing(ctx context.Context, page, limit int, libraryID string) (*client.MissingList, error)
+	AdminDeleteMissing(ctx context.Context, libraryID string) error
+	AdminLibraries(ctx context.Context) ([]client.AdminLibrary, error)
+	AdminCreateLibrary(ctx context.Context, in client.LibraryInput) (*client.AdminLibrary, error)
+	AdminUpdateLibrary(ctx context.Context, id string, fields map[string]string) (*client.AdminLibrary, error)
+	AdminDeleteLibrary(ctx context.Context, id string) error
+	AdminDeleteLibraryItems(ctx context.Context, id string) error
+	AdminCheckMissing(ctx context.Context, id string) (int, error)
+	TriggerImport(ctx context.Context, sourcePath, providerID, libraryID string) (*client.ImportResponse, error)
+	GetJob(ctx context.Context, jobID string) (*client.ImportJob, error)
+	AdminProviders(ctx context.Context) ([]client.Provider, error)
+	AdminCreateProvider(ctx context.Context, id, typ, displayName string, config map[string]any, enabled bool) (*client.Provider, error)
+	AdminUpdateProvider(ctx context.Context, id string, displayName *string, config map[string]any, enabled *bool) (*client.Provider, error)
+	AdminDeleteProvider(ctx context.Context, id string) error
+	AdminPermissions(ctx context.Context) ([]client.PermissionEntry, error)
+	AdminSetPermission(ctx context.Context, userID, libraryID string, canView bool) error
+	AdminSetPermissionsBatch(ctx context.Context, updates []client.PermissionUpdate) error
+}
+
+var _ API = (*client.Client)(nil)
+
+// App is the native desktop application state. Views run once and
+// follow these signals.
+type App struct {
+	api    API
+	store  TokenStore
+	router *ui.Router
+	images *imageCache
+
+	mu      sync.Mutex
+	started bool
+	win     *mygo.Window
+
+	pendingUser    *client.User
+	pendingJob     *client.ImportJob
+	pendingJobID   string
+	pendingMissing int
+	locale         *ui.Signal[string]
+	user           *ui.Signal[*client.User]
+	booted         *ui.Signal[bool]
+	system         *ui.Signal[*client.SystemStatus]
+	authMode       *ui.Signal[string] // "login" or "register"
+	oidc           *ui.Signal[*client.OIDCConfig]
+}
+
+// NewApp builds the native app over an API client and token store
+// (nil store selects an in-memory one).
+func NewApp(api API, store TokenStore) *App {
+	if store == nil {
+		store = &MemoryTokenStore{}
+	}
+	return &App{
+		api:      api,
+		store:    store,
+		router:   ui.NewRouter("/"),
+		images:   newImageCache(),
+		locale:   ui.NewSignal("en"),
+		user:     ui.NewSignal[*client.User](nil),
+		booted:   ui.NewSignal(false),
+		system:   ui.NewSignal[*client.SystemStatus](nil),
+		authMode: ui.NewSignal("login"),
+		oidc:     ui.NewSignal[*client.OIDCConfig](nil),
+	}
+}
+
+// BindWindow records the host window (for fullscreen in the player).
+func (a *App) BindWindow(win *mygo.Window) {
+	a.mu.Lock()
+	a.win = win
+	a.mu.Unlock()
+}
+
+// Window returns the bound host window, or nil in tests.
+func (a *App) Window() *mygo.Window {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.win
+}
+
+// User returns the current signed-in user (nil when anonymous).
+func (a *App) User() *client.User { return a.user.Peek() }
+
+// View is the window's native root view.
+func (a *App) View() {
+	a.start()
+	ui.Dynamic(func() {
+		a.locale.Get() // re-render strings on language change
+		switch {
+		case !a.booted.Get():
+			a.centered(func() {
+				ui.Text(func() string { return a.T("common.loading") }).Style(muted)
+			})
+		case a.user.Get() == nil:
+			a.authView()
+		default:
+			a.shellView()
+		}
+	})
+}
+
+func (a *App) start() {
+	a.mu.Lock()
+	if a.started {
+		a.mu.Unlock()
+		return
+	}
+	a.started = true
+	a.mu.Unlock()
+
+	post := ui.Current().Post
+	systemLocale := ui.Current().Locale()
+	go func() {
+		ctx := context.Background()
+		sys, sysErr := a.api.SystemStatus(ctx)
+		var me *client.User
+		if tok := a.store.Get(); tok != "" {
+			a.api.SetToken(tok)
+			if u, err := a.api.Me(ctx); err == nil {
+				me = u
+			} else {
+				a.api.Logout()
+				a.store.Clear()
+			}
+		}
+		if me == nil && a.apiTokenEmpty() {
+			// Guest probe: no token; middleware injects the guest
+			// identity when guest browsing is enabled.
+			if u, err := a.api.Me(ctx); err == nil {
+				me = u
+			}
+		}
+		oidc, _ := a.api.OIDCConfig(ctx)
+		post(func() {
+			if sysErr == nil {
+				a.system.Set(sys)
+			}
+			if me != nil {
+				a.user.Set(me)
+				a.applyLocale(me, sys, systemLocale)
+			} else if sys != nil {
+				a.applyLocale(nil, sys, systemLocale)
+			}
+			if oidc != nil {
+				a.oidc.Set(oidc)
+			}
+			a.booted.Set(true)
+		})
+	}()
+}
+
+func (a *App) apiTokenEmpty() bool {
+	c, ok := a.api.(*client.Client)
+	return !ok || c.Token() == ""
+}
+
+func (a *App) applyLocale(user *client.User, sys *client.SystemStatus, systemLocale string) {
+	loc := ""
+	if user != nil && user.PreferredLanguage != "" {
+		loc = user.PreferredLanguage
+	} else if sys != nil && sys.DefaultLocale != "" {
+		loc = sys.DefaultLocale
+	} else {
+		loc = systemLocale
+	}
+	a.locale.Set(NormalizeLocale(loc))
+}
+
+// onLogin records a fresh session and lands on Home.
+func (a *App) onLogin(data *client.LoginData) {
+	if data == nil {
+		return
+	}
+	if tok := data.EffectiveToken(); tok != "" {
+		a.store.Set(tok)
+	}
+	if data.User != nil {
+		a.user.Set(data.User)
+		if data.User.PreferredLanguage != "" {
+			a.locale.Set(NormalizeLocale(data.User.PreferredLanguage))
+		}
+	}
+	a.router.Replace("/")
+}
+
+// logout clears the session and returns to the login screen.
+func (a *App) logout() {
+	a.api.Logout()
+	a.store.Clear()
+	a.user.Set(nil)
+	a.authMode.Set("login")
+}
+
+// mutate runs work on a goroutine and delivers its error on the UI
+// thread via done.
+func (a *App) mutate(work func() error, done func(error)) {
+	post := ui.Current().Post
+	go func() {
+		err := work()
+		post(func() { done(err) })
+	}()
+}
+
+// toast shows a transient message (must run on the UI thread).
+func (a *App) toast(msg string) {
+	if msg == "" {
+		return
+	}
+	if c := ui.Current(); c != nil {
+		c.Toast(msg)
+	}
+}
+
+var (
+	fill         = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	pagePad      = s.Of(s.Grow(1), s.Padding(20, 28), s.Gap(16))
+	titleStyle   = s.Of(s.FontSize(26), s.FontWeight(s.Bold))
+	sectionStyle = s.Of(s.FontSize(17), s.FontWeight(s.Bold), s.Padding(8, 0, 0))
+	muted        = s.TextColor(s.Palette.TextMuted)
+	smallMuted   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	errorStyle   = s.Of(s.TextColor(s.Palette.Danger), s.FontSize(13))
+	sideBarStyle = s.Of(s.Width(208), s.Padding(16, 0), s.Background(s.Palette.Surface), s.NoShrink(true))
+	sideTitle    = s.Of(s.FontSize(15), s.FontWeight(s.Bold), s.Padding(4, 20, 10))
+	sideUser     = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(8, 20, 2))
+)
+
+func (a *App) centered(body func()) {
+	ui.Column().Style(fill, s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(body)
+}
+
+// shellView is the signed-in layout: sidebar + routed page.
+func (a *App) shellView() {
+	ui.Row().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		a.sidebar()
+		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Toolbar(func() {
+				ui.BackButton(a.router)
+				ui.ForwardButton(a.router)
+				ui.Text(a.router.Title).Style(s.FontWeight(s.Bold))
+				ui.Spacer()
+				if u := a.user.Peek(); u != nil && u.IsAdmin() {
+					ui.Text(func() string { return a.T("nav.admin") }).Style(smallMuted)
+				}
+			}).Label("Navigation")
+			a.router.View(a.page)
+		})
+	})
+}
+
+func (a *App) sidebar() {
+	page := ui.NewSignal(sidebarPage(ui.Untrack(a.router.Path)))
+	ui.Watch(a.router.Path, func(path, _ string) { page.Set(sidebarPage(path)) })
+	ui.Watch(page.Get, func(p, _ string) {
+		if p != "" && sidebarPage(ui.Untrack(a.router.Path)) != p {
+			a.router.Push(p)
+		}
+	})
+	ui.Column().Style(sideBarStyle).Children(func() {
+		ui.Text("fyom").Style(sideTitle)
+		ui.Sidebar(page, func() {
+			ui.SidebarItem("/", nil, a.T("nav.home"))
+			ui.SidebarItem("/library", nil, a.T("nav.library"))
+			ui.SidebarItem("/profile", nil, a.T("nav.profile"))
+			if u := a.user.Get(); u != nil && u.IsAdmin() {
+				ui.SidebarSection(a.T("admin.title"), ui.NewSignal(true), func() {
+					ui.SidebarItem("/admin/libraries", nil, a.T("admin.libraries"))
+					ui.SidebarItem("/admin/media", nil, a.T("admin.media"))
+					ui.SidebarItem("/admin/missing", nil, a.T("admin.missing"))
+					ui.SidebarItem("/admin/permissions", nil, a.T("admin.permissions"))
+					ui.SidebarItem("/admin/providers", nil, a.T("admin.providers"))
+					ui.SidebarItem("/admin/system", nil, a.T("admin.system"))
+					ui.SidebarItem("/admin/settings", nil, a.T("admin.settings"))
+				})
+			}
+		}).Label("Pages").Style(s.Grow(1))
+		if u := a.user.Get(); u != nil {
+			ui.Text(u.Username).Style(sideUser)
+		}
+		ui.Row().Style(s.Padding(6, 12)).Children(func() {
+			ui.Button(func() string { return a.T("nav.logout") }).OnClick(func() { a.logout() })
+		})
+	})
+}
+
+func sidebarPage(path string) string {
+	switch {
+	case path == "/":
+		return "/"
+	case strings.HasPrefix(path, "/library") || strings.HasPrefix(path, "/media/") || strings.HasPrefix(path, "/play/"):
+		return "/library"
+	case path == "/profile":
+		return "/profile"
+	case strings.HasPrefix(path, "/admin"):
+		return path
+	}
+	return ""
+}
+
+// page dispatches routed pages.
+func (a *App) page(r *ui.Route) {
+	if strings.HasPrefix(r.Path(), "/admin") {
+		if u := a.user.Peek(); u == nil || !u.IsAdmin() {
+			r.Title(a.T("admin.title"))
+			a.adminGuardPage()
+			return
+		}
+	}
+	switch {
+	case r.Match("/"):
+		r.Title(a.T("nav.home"))
+		a.dashboardPage()
+	case r.Match("/library"):
+		r.Title(a.T("nav.library"))
+		a.libraryPage()
+	case r.Match("/media/{id}"):
+		a.detailPage(r.Param("id"))
+	case r.Match("/play/{id}"):
+		a.playerPage(r.Param("id"))
+	case r.Match("/profile"):
+		r.Title(a.T("nav.profile"))
+		a.profilePage()
+	case r.Match("/admin"):
+		r.Title(a.T("admin.title"))
+		ui.Column().Style(pagePad).Children(func() {
+			ui.Text(func() string { return a.T("admin.title") }).Style(titleStyle)
+			ui.Link(a.T("admin.libraries"), "/admin/libraries")
+			ui.Link(a.T("admin.media"), "/admin/media")
+			ui.Link(a.T("admin.missing"), "/admin/missing")
+			ui.Link(a.T("admin.permissions"), "/admin/permissions")
+			ui.Link(a.T("admin.providers"), "/admin/providers")
+			ui.Link(a.T("admin.system"), "/admin/system")
+			ui.Link(a.T("admin.settings"), "/admin/settings")
+		})
+	case r.Match("/admin/libraries"):
+		r.Title(a.T("admin.libraries"))
+		a.adminLibrariesPage()
+	case r.Match("/admin/media"):
+		r.Title(a.T("admin.media"))
+		a.adminMediaPage()
+	case r.Match("/admin/missing"):
+		r.Title(a.T("admin.missing"))
+		a.adminMissingPage()
+	case r.Match("/admin/permissions"):
+		r.Title(a.T("admin.permissions"))
+		a.adminPermissionsPage()
+	case r.Match("/admin/providers"):
+		r.Title(a.T("admin.providers"))
+		a.adminProvidersPage()
+	case r.Match("/admin/system"):
+		r.Title(a.T("admin.system"))
+		a.adminSystemPage()
+	case r.Match("/admin/settings"):
+		r.Title(a.T("admin.settings"))
+		a.adminSettingsPage()
+	default:
+		ui.Column().Style(pagePad).Children(func() {
+			ui.Text("404").Style(titleStyle)
+			ui.Link(a.T("nav.home"), "/")
+		})
+	}
+}
+
+// openMedia navigates to an item's detail page.
+func (a *App) openMedia(id string) { a.router.Push("/media/" + id) }

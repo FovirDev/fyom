@@ -1,0 +1,210 @@
+package desktopui
+
+import (
+	"context"
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/fyom/fyom/internal/client"
+)
+
+var (
+	authCard = s.Of(s.Width(360), s.Padding(28), s.Gap(12), s.Radius(14),
+		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Shadow(s.BoxShadow{Y: 4, Blur: 24, Color: s.RGBA(0, 0, 0, 0.12)}))
+	authTitle = s.Of(s.FontSize(24), s.FontWeight(s.Bold))
+	fieldLbl  = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+)
+
+func (a *App) authView() {
+	if a.authMode.Get() == "register" {
+		a.registerView()
+		return
+	}
+	a.loginView()
+}
+
+func (a *App) loginView() {
+	username := ui.NewSignal("")
+	password := ui.NewSignal("")
+	errText := ui.NewSignal("")
+	busy := ui.NewSignal(false)
+	submit := func() {
+		if busy.Peek() {
+			return
+		}
+		u := strings.TrimSpace(username.Peek())
+		p := password.Peek()
+		if u == "" {
+			errText.Set(a.T("auth.usernameRequired"))
+			return
+		}
+		if p == "" {
+			errText.Set(a.T("auth.passwordRequired"))
+			return
+		}
+		errText.Set("")
+		busy.Set(true)
+		var data *client.LoginData
+		a.mutate(func() error {
+			var err error
+			data, err = a.api.Login(context.Background(), u, p)
+			return err
+		}, func(err error) {
+			busy.Set(false)
+			if err != nil {
+				errText.Set(a.errText(err))
+				return
+			}
+			a.onLogin(data)
+		})
+	}
+	a.centered(func() {
+		ui.Column().Style(authCard).Children(func() {
+			ui.Text("fyom").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(func() string { return a.T("auth.loginTitle") }).Style(authTitle)
+			ui.Text(func() string { return a.T("auth.loginSubtitle") }).Style(muted)
+			ui.TextInput(username).Placeholder(func() string { return a.T("auth.username") }).
+				OnSubmit(submit).Label("Username")
+			ui.TextInput(password).Password(true).Placeholder(func() string { return a.T("auth.password") }).
+				OnSubmit(submit).Label("Password")
+			ui.Text(errText).Style(errorStyle)
+			ui.PrimaryButton(func() string {
+				if busy.Get() {
+					return a.T("auth.loggingIn")
+				}
+				return a.T("auth.login")
+			}).Disabled(busy.Get).OnClick(submit)
+			if sys := a.system.Get(); sys != nil && sys.GuestEnabled {
+				ui.Button(func() string { return a.T("auth.continueAsGuest") }).Label("Continue as guest").
+					Disabled(busy.Get).OnClick(func() {
+					if busy.Peek() {
+						return
+					}
+					errText.Set("")
+					busy.Set(true)
+					var me *client.User
+					a.mutate(func() error {
+						a.api.Logout()
+						a.store.Clear()
+						var err error
+						me, err = a.api.Me(context.Background())
+						return err
+					}, func(err error) {
+						busy.Set(false)
+						if err != nil {
+							errText.Set(a.errText(err))
+							return
+						}
+						a.user.Set(me)
+						a.applyLocale(me, a.system.Peek(), "")
+						a.router.Replace("/")
+					})
+				})
+			}
+			if oidc := a.oidc.Get(); oidc != nil && oidc.Enabled {
+				ui.Text(func() string { return a.T("auth.oidcNote") }).Style(smallMuted)
+			}
+			if sys := a.system.Get(); sys != nil && sys.AllowRegistration {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(func() string { return a.T("auth.noAccount") }).Style(muted)
+					ui.Button(func() string { return a.T("auth.createAccount") }).Label("Register").
+						OnClick(func() { a.authMode.Set("register") })
+				})
+			}
+		})
+	})
+}
+
+func (a *App) registerView() {
+	username := ui.NewSignal("")
+	password := ui.NewSignal("")
+	confirm := ui.NewSignal("")
+	errText := ui.NewSignal("")
+	busy := ui.NewSignal(false)
+	submit := func() {
+		if busy.Peek() {
+			return
+		}
+		u := strings.TrimSpace(username.Peek())
+		p := password.Peek()
+		if u == "" {
+			errText.Set(a.T("auth.usernameRequired"))
+			return
+		}
+		if len(u) >= 3 && safeUsername(u) {
+			// valid
+		} else {
+			errText.Set(a.T("auth.usernameInvalid"))
+			return
+		}
+		if p == "" {
+			errText.Set(a.T("auth.passwordRequired"))
+			return
+		}
+		if len(p) >= 6 {
+			// valid
+		} else {
+			errText.Set(a.T("auth.passwordShort"))
+			return
+		}
+		if p != confirm.Peek() {
+			errText.Set(a.T("auth.confirmMismatch"))
+			return
+		}
+		errText.Set("")
+		busy.Set(true)
+		var data *client.LoginData
+		a.mutate(func() error {
+			var err error
+			data, err = a.api.Register(context.Background(), u, p)
+			return err
+		}, func(err error) {
+			busy.Set(false)
+			if err != nil {
+				errText.Set(a.errText(err))
+				return
+			}
+			a.onLogin(data)
+		})
+	}
+	a.centered(func() {
+		ui.Column().Style(authCard).Children(func() {
+			ui.Text("fyom").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(func() string { return a.T("auth.registerTitle") }).Style(authTitle)
+			ui.TextInput(username).Placeholder(func() string { return a.T("auth.username") }).
+				OnSubmit(submit).Label("Username")
+			ui.TextInput(password).Password(true).Placeholder(func() string { return a.T("auth.password") }).
+				OnSubmit(submit).Label("Password")
+			ui.TextInput(confirm).Password(true).Placeholder(func() string { return a.T("auth.confirmPassword") }).
+				OnSubmit(submit).Label("Confirm password")
+			ui.Text(errText).Style(errorStyle)
+			ui.PrimaryButton(func() string {
+				if busy.Get() {
+					return a.T("auth.registering")
+				}
+				return a.T("auth.register")
+			}).Disabled(busy.Get).OnClick(submit)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(func() string { return a.T("auth.haveAccount") }).Style(muted)
+				ui.Button(func() string { return a.T("auth.signIn") }).Label("Sign in").
+					OnClick(func() { a.authMode.Set("login") })
+			})
+		})
+	})
+}
+
+const usernameChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+
+func safeUsername(u string) bool {
+	if len(u) == 0 {
+		return false
+	}
+	for _, r := range u {
+		if !strings.ContainsRune(usernameChars, r) {
+			return false
+		}
+	}
+	return true
+}

@@ -9,11 +9,15 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 	web "github.com/fyom/fyom/frontend"
 	"github.com/fyom/fyom/internal/app"
+	"github.com/fyom/fyom/internal/client"
 	"github.com/fyom/fyom/internal/desktop"
+	"github.com/fyom/fyom/internal/desktopui"
 )
 
 // desktopRuntime holds the runtime reference for the MyGo shutdown
@@ -51,9 +55,73 @@ func debugHandler(next http.Handler) http.Handler {
 	})
 }
 
+// nativeUIRequested reports whether the desktop window shows the MyGo
+// native UI. Native is the default; FYOM_DESKTOP_UI=web (or 0, false,
+// off) opts back into the Vue-in-WebView shell.
+func nativeUIRequested() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("FYOM_DESKTOP_UI"))) {
+	case "web", "0", "false", "off":
+		return false
+	}
+	return true
+}
+
+func runNativeDesktop(rt *app.DesktopRuntime) error {
+	nativeApp := desktopui.NewApp(client.NewInProcess(rt.HTTPHandler()), desktopui.NewSecretsTokenStore())
+	mygo.App.WhenReady(func() {
+		win := mygo.NewWindow(mygo.WindowOptions{
+			Title:     "fyom",
+			Width:     1280,
+			Height:    800,
+			MinWidth:  720,
+			MinHeight: 520,
+			StateKey:  "fyom-main",
+			Content:   ui.View(nativeApp.View),
+		})
+		nativeApp.BindWindow(win)
+		win.OnClose(func(e *mygo.CloseEvent) {
+			e.PreventDefault()
+			win.Hide()
+		})
+		tray, err := mygo.NewTray(mygo.TrayOptions{
+			Icon:    trayIcon,
+			ToolTip: "fyom",
+			Menu: mygo.NewMenu([]*mygo.MenuItem{
+				{Label: "Show / Open fyom", Click: func(*mygo.MenuItem, *mygo.Window) {
+					win.Show()
+					win.Focus()
+				}},
+				mygo.Separator(),
+				{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) {
+					log.Print("quit requested from tray")
+					mygo.App.Quit()
+				}},
+			}),
+		})
+		if err != nil {
+			log.Printf("create tray: %v", err)
+			return
+		}
+		_ = tray
+	})
+	log.Print("fyom desktop started (native UI); serving API in-process via Go client")
+	if err := mygo.App.Run(); err != nil {
+		return fmt.Errorf("run mygo desktop app: %w", err)
+	}
+	if desktopRuntime != nil {
+		if err := desktopRuntime.Shutdown(context.Background()); err != nil {
+			log.Printf("shutdown desktop runtime: %v", err)
+		}
+	}
+	return nil
+}
+
 func runDesktopWithRuntime(_ context.Context, rt *app.DesktopRuntime) error {
 	if rt == nil {
 		return fmt.Errorf("desktop runtime is nil")
+	}
+	if nativeUIRequested() {
+		return runNativeDesktop(rt)
 	}
 
 	// One handler serves the whole desktop origin:
