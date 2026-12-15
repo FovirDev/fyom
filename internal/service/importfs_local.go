@@ -39,6 +39,15 @@ func (fs *LocalImportFS) Exists(_ context.Context, name string) bool {
 	return err == nil
 }
 
+// Stat returns the file's mtime and size; ok=false when absent.
+func (fs *LocalImportFS) Stat(_ context.Context, name string) (FileStat, bool) {
+	info, err := os.Stat(name)
+	if err != nil {
+		return FileStat{}, false
+	}
+	return FileStat{ModTime: info.ModTime(), Size: info.Size()}, true
+}
+
 // Join joins any number of path elements into a single path, separating them with the OS-specific separator.
 func (fs *LocalImportFS) Join(elem ...string) string {
 	return filepath.Join(elem...)

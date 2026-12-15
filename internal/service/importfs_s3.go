@@ -145,6 +145,30 @@ func (fs *S3ImportFS) Exists(ctx context.Context, name string) bool {
 	return err == nil
 }
 
+// Stat returns the object's last-modified time, size, and ETag via HEAD;
+// ok=false when absent or the request fails.
+func (fs *S3ImportFS) Stat(ctx context.Context, name string) (FileStat, bool) {
+	key := fs.s3FullKey(name)
+	resp, err := fs.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(fs.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return FileStat{}, false
+	}
+	stat := FileStat{}
+	if resp.LastModified != nil {
+		stat.ModTime = *resp.LastModified
+	}
+	if resp.ContentLength != nil {
+		stat.Size = *resp.ContentLength
+	}
+	if resp.ETag != nil {
+		stat.ETag = *resp.ETag
+	}
+	return stat, true
+}
+
 // Join joins any number of path elements into a single forward-slash-separated path.
 func (fs *S3ImportFS) Join(elem ...string) string {
 	joined := strings.Join(elem, "/")

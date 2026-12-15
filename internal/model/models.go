@@ -98,6 +98,10 @@ type MediaItem struct {
 	VersionGroupID       string  `json:"version_group_id,omitempty" db:"version_group_id"`
 	VersionLabel         string  `json:"version_label,omitempty" db:"version_label"`
 	VersionIsDefault     bool    `json:"version_is_default,omitempty" db:"version_is_default"`
+	// ImportSignature is the importer change-detection hash over the
+	// item's NFO, video file(s), and artwork stats (see
+	// importer_signature.go). Internal bookkeeping: never exposed.
+	ImportSignature string `json:"-" db:"import_signature"`
 }
 
 // ImportJob tracks an import operation.

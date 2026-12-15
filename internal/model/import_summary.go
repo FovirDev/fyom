@@ -6,10 +6,11 @@ import "time"
 // and timing. Returned by ImportLibrary and stored in the import_jobs row
 // for admin inspection.
 type ImportSummary struct {
-	ScannedFiles  int           `json:"scanned_files"`
-	ImportedItems int           `json:"imported_items"`
-	UpdatedItems  int           `json:"updated_items"`
-	SkippedFiles  int           `json:"skipped_files"`
-	ParseWarnings []string      `json:"parse_warnings"`
-	Duration     time.Duration `json:"duration_ms"`
+	ScannedFiles   int           `json:"scanned_files"`
+	ImportedItems  int           `json:"imported_items"`
+	UpdatedItems   int           `json:"updated_items"`
+	UnchangedItems int           `json:"unchanged_items"`
+	SkippedFiles   int           `json:"skipped_files"`
+	ParseWarnings  []string      `json:"parse_warnings"`
+	Duration       time.Duration `json:"duration_ms"`
 }

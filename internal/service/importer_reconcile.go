@@ -174,6 +174,21 @@ func (imp *Importer) reconcileShow(ctx context.Context, c *ImportCandidate) (*Re
 		showItem.LogoPath = logoPath
 	}
 
+	sig := imp.computeImportSignature(ctx, c.NFOPath, nil, []string{posterPath, backdropPath, showItem.LogoPath})
+	if existingID != "" {
+		storedSig, _ := imp.mediaRepo.GetImportSignature(ctx, existingID)
+		if signatureUnchanged(storedSig, sig) {
+			return &ResolvedItem{
+				CandidateID: c.ID,
+				MediaID:     existingID,
+				Kind:        ImportEntityShow,
+				Action:      ReconcileSkip,
+				RootPath:    c.RootPath,
+			}, nil
+		}
+	}
+	showItem.ImportSignature = sig
+
 	if existingID != "" {
 		if err := imp.mediaRepo.Update(ctx, showItem); err != nil {
 			return nil, err
@@ -299,6 +314,30 @@ func (imp *Importer) reconcileMovie(ctx context.Context, c *ImportCandidate) (*R
 	if logoPath := FindLogoPath(c.RootPath); logoPath != "" {
 		movieItem.LogoPath = logoPath
 	}
+
+	var videoPaths []string
+	if len(c.Versions) > 0 {
+		for _, v := range c.Versions {
+			videoPaths = append(videoPaths, v.Path)
+		}
+	} else {
+		videoPaths = []string{videoPath}
+	}
+	sig := imp.computeImportSignature(ctx, c.NFOPath, videoPaths, []string{posterPath, backdropPath, movieItem.LogoPath})
+	if existingID != "" {
+		storedSig, _ := imp.mediaRepo.GetImportSignature(ctx, existingID)
+		if signatureUnchanged(storedSig, sig) {
+			return &ResolvedItem{
+				CandidateID: c.ID,
+				MediaID:     existingID,
+				Kind:        ImportEntityMovie,
+				Action:      ReconcileSkip,
+				RootPath:    c.RootPath,
+				PrimaryPath: videoPath,
+			}, nil
+		}
+	}
+	movieItem.ImportSignature = sig
 
 	if existingID != "" {
 		if err := imp.mediaRepo.Update(ctx, movieItem); err != nil {
@@ -427,6 +466,21 @@ func (imp *Importer) reconcileEpisode(ctx context.Context, c *ImportCandidate) (
 			epItem.Actors = localizeActorThumbs(epItem.Actors, epDir)
 		}
 	}
+
+	sig := imp.computeImportSignature(ctx, c.NFOPath, []string{videoPath}, []string{thumbPath})
+	if existingID != "" {
+		storedSig, _ := imp.mediaRepo.GetImportSignature(ctx, existingID)
+		if signatureUnchanged(storedSig, sig) {
+			return &ResolvedItem{
+				CandidateID: c.ID,
+				MediaID:     existingID,
+				Kind:        ImportEntityEpisode,
+				Action:      ReconcileSkip,
+				PrimaryPath: videoPath,
+			}, nil
+		}
+	}
+	epItem.ImportSignature = sig
 
 	if existingID != "" {
 		if err := imp.mediaRepo.Update(ctx, epItem); err != nil {

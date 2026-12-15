@@ -43,7 +43,7 @@ const MediaColumns = `id, type, title, sort_title, year, overview, rating, durat
         video_width, video_height, video_duration_seconds, audio_codec, audio_channels,
         subtitle_languages, aired, logo_path, language, country_code, custom_rating,
         collection_number, end_date, release_date, display_order, original_title,
-        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default, ratings`
+        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default, ratings, import_signature`
 
 // PrefixedMediaColumns returns MediaColumns with every column qualified
 // by the given table alias, for JOIN queries against media_items. The
@@ -67,7 +67,7 @@ const mediaInsertColumns = `(id, type, title, sort_title, year, overview, rating
         video_width, video_height, video_duration_seconds, audio_codec, audio_channels,
         subtitle_languages, aired, logo_path, language, country_code, custom_rating,
         collection_number, end_date, release_date, display_order, original_title,
-        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default, ratings)`
+        user_rating, date_added, last_played, playcount, version_group_id, version_label, version_is_default, ratings, import_signature)`
 
 // mediaInsertPlaceholders is built in init() from mediaInsertColumns so
 // the placeholder count can never drift from the column list.
@@ -158,6 +158,7 @@ func scanMediaItem(scanner interface{ Scan(dest ...any) error }, m *model.MediaI
 	var versionGroupID, versionLabel sql.NullString
 	var versionIsDefault sql.NullInt64
 	var ratings sql.NullString
+	var importSignature sql.NullString
 
 	if err := scanner.Scan(
 		&m.ID,
@@ -222,6 +223,7 @@ func scanMediaItem(scanner interface{ Scan(dest ...any) error }, m *model.MediaI
 		&versionLabel,
 		&versionIsDefault,
 		&ratings,
+		&importSignature,
 	); err != nil {
 		return err
 	}
@@ -284,6 +286,7 @@ func scanMediaItem(scanner interface{ Scan(dest ...any) error }, m *model.MediaI
 	m.VersionLabel = stringFromNullString(versionLabel)
 	m.VersionIsDefault = versionIsDefault.Valid && versionIsDefault.Int64 == 1
 	m.Ratings = stringFromNullString(ratings)
+	m.ImportSignature = stringFromNullString(importSignature)
 
 	return nil
 }
@@ -483,6 +486,7 @@ func (r *MediaRepository) Create(ctx context.Context, m *model.MediaItem) error 
 			m.VersionLabel,
 			boolToInt(m.VersionIsDefault),
 			m.Ratings,
+			m.ImportSignature,
 		)
 
 		return err
@@ -521,7 +525,7 @@ func (r *MediaRepository) Update(ctx context.Context, m *model.MediaItem) error 
             aired = ?, logo_path = ?, language = ?, country_code = ?,
             custom_rating = ?, collection_number = ?, end_date = ?, release_date = ?,
             display_order = ?, original_title = ?, user_rating = ?, date_added = ?,
-            last_played = ?, playcount = ?, version_group_id = ?, version_label = ?, version_is_default = ?, ratings = ?
+            last_played = ?, playcount = ?, version_group_id = ?, version_label = ?, version_is_default = ?, ratings = ?, import_signature = ?
             WHERE id = ?`,
 			m.Title,
 			m.SortTitle,
@@ -581,6 +585,7 @@ func (r *MediaRepository) Update(ctx context.Context, m *model.MediaItem) error 
 			m.VersionLabel,
 			boolToInt(m.VersionIsDefault),
 			m.Ratings,
+			m.ImportSignature,
 			m.ID,
 		)
 
@@ -609,6 +614,23 @@ func (r *MediaRepository) FindExistingItem(ctx context.Context, libraryID, fileP
 	}
 
 	return id, nil
+}
+
+// GetImportSignature returns the stored importer change-detection
+// signature for an item ("" when never written by a signature-aware
+// importer, e.g. rows predating migration 0027).
+func (r *MediaRepository) GetImportSignature(ctx context.Context, id string) (string, error) {
+	var sig sql.NullString
+	err := r.db.QueryRowContext(ctx,
+		"SELECT import_signature FROM media_items WHERE id = ?", id,
+	).Scan(&sig)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return stringFromNullString(sig), nil
 }
 
 // FindByRootPath returns the ID of a media item matching the given

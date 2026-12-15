@@ -112,6 +112,7 @@ func (r *MediaRepository) GetContinueWatching(ctx context.Context, userID string
 		var versionGroupID, versionLabel sql.NullString
 		var versionIsDefault sql.NullInt64
 		var ratings sql.NullString
+		var importSignature sql.NullString
 		if err := rows.Scan(
 			&item.ID, &item.Type, &item.Title, &sortTitle, &year, &overview, &rating, &duration,
 			&item.FilePath, &rootPath, &primaryPath, &nfoPath, &posterPath, &backdropPath,
@@ -122,7 +123,7 @@ func (r *MediaRepository) GetContinueWatching(ctx context.Context, userID string
 			&videoWidth, &videoHeight, &videoDurationSeconds, &audioCodec, &audioChannels,
 			&subtitleLanguages, &aired, &logoPath, &language, &countryCode, &customRating,
 			&collectionNumber, &endDate, &releaseDate, &displayOrder, &originalTitle,
-			&userRating, &dateAdded, &lastPlayed, &playcount, &versionGroupID, &versionLabel, &versionIsDefault, &ratings,
+			&userRating, &dateAdded, &lastPlayed, &playcount, &versionGroupID, &versionLabel, &versionIsDefault, &ratings, &importSignature,
 			&item.Position, &item.Duration, &item.Finished,
 		); err != nil {
 			return nil, err
@@ -185,6 +186,7 @@ func (r *MediaRepository) GetContinueWatching(ctx context.Context, userID string
 		item.VersionLabel = stringFromNullString(versionLabel)
 		item.VersionIsDefault = versionIsDefault.Valid && versionIsDefault.Int64 == 1
 		item.Ratings = stringFromNullString(ratings)
+		item.ImportSignature = stringFromNullString(importSignature)
 		items = append(items, item)
 	}
 	return items, rows.Err()

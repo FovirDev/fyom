@@ -3,12 +3,21 @@ package service
 import (
 	"context"
 	"io"
+	"time"
 )
 
 // DirEntry represents a file or directory entry returned by ImportFS.ReadDir.
 type DirEntry struct {
 	Name  string // base name
 	IsDir bool
+}
+
+// FileStat is the change-detection metadata for one file: modification
+// time and size everywhere, plus the object ETag on S3.
+type FileStat struct {
+	ModTime time.Time
+	Size    int64
+	ETag    string
 }
 
 // ImportFS abstracts filesystem operations needed by the media importer.
@@ -24,6 +33,10 @@ type ImportFS interface {
 
 	// Exists reports whether the named file exists. Returns false on any error.
 	Exists(ctx context.Context, name string) bool
+
+	// Stat returns change-detection metadata for the named file.
+	// ok is false when the file is absent or the stat fails.
+	Stat(ctx context.Context, name string) (stat FileStat, ok bool)
 
 	// Join joins path elements into a single path.
 	// For local FS: uses filepath.Join.

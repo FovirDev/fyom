@@ -115,6 +115,8 @@ func (imp *Importer) buildImportSummary(startTime time.Time, classResult *Classi
 				summary.ImportedItems++
 			case ReconcileUpdate:
 				summary.UpdatedItems++
+			case ReconcileSkip:
+				summary.UnchangedItems++
 			}
 		}
 		summary.SkippedFiles = len(reconResult.Rejected)
@@ -135,6 +137,7 @@ func (imp *Importer) logImportFinished(jobID string, summary *model.ImportSummar
 		"scanned_files", summary.ScannedFiles,
 		"imported_items", summary.ImportedItems,
 		"updated_items", summary.UpdatedItems,
+		"unchanged_items", summary.UnchangedItems,
 		"skipped_files", summary.SkippedFiles,
 		"duration_ms", summary.Duration.Milliseconds(),
 	)
