@@ -86,10 +86,16 @@ func TestImporter_SecondImportRejectedWhileRunning(t *testing.T) {
 		t.Fatal("first import never reached the blocked snapshot read")
 	}
 
-	if _, err := importer.ImportRequest(ctx, root); !errors.Is(err, ErrImportAlreadyRunning) {
+	// Concurrent attempts go through fresh Importer instances, mirroring
+	// production (one importer per trigger) — a shared instance would race
+	// on its mutable fields and is not a supported usage.
+	imp2 := NewImporter(fs, "local", db, mediaRepo, jobRepo)
+	imp2.SetLibraryID(lib.ID)
+	if _, err := imp2.ImportRequest(ctx, root); !errors.Is(err, ErrImportAlreadyRunning) {
 		t.Fatalf("second ImportRequest error = %v, want ErrImportAlreadyRunning", err)
 	}
-	if _, err := importer.ImportLibrary(ctx, lib.ID); !errors.Is(err, ErrImportAlreadyRunning) {
+	imp3 := NewImporter(fs, "local", db, mediaRepo, jobRepo)
+	if _, err := imp3.ImportLibrary(ctx, lib.ID); !errors.Is(err, ErrImportAlreadyRunning) {
 		t.Fatalf("concurrent ImportLibrary error = %v, want ErrImportAlreadyRunning", err)
 	}
 
@@ -112,7 +118,9 @@ func TestImporter_SecondImportRejectedWhileRunning(t *testing.T) {
 	}
 
 	// Slot freed: a fresh synchronous import now runs to completion.
-	if _, err := importer.ImportLibrary(ctx, lib.ID); err != nil {
+	// (Fresh instance again: the first run's goroutine may still be
+	// unwinding after publishing the done status.)
+	if _, err := imp3.ImportLibrary(ctx, lib.ID); err != nil {
 		t.Fatalf("ImportLibrary after first run finished: %v", err)
 	}
 }

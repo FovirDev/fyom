@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fyom/fyom/internal/model"
@@ -12,9 +14,16 @@ import (
 
 // ── Stage 4: Reconciliation ───────────────────────────────────────────────
 
+// reconcileConcurrency bounds how many movie/episode candidates are
+// reconciled at once. Shows always run first, sequentially: episode
+// reconciliation resolves the show row by root path, so every show row
+// must exist before the pool starts.
+const reconcileConcurrency = 4
+
 // reconcileCandidates takes classified, metadata-parsed candidates and
 // creates or updates database records. It returns a ReconcileResult with
-// counts of accepted/rejected/unknown items.
+// counts of accepted/rejected/unknown items. Results are assembled in
+// candidate order regardless of completion order.
 //
 //nolint:unparam
 func (imp *Importer) reconcileCandidates(ctx context.Context, candidates []ImportCandidate, onProgress func(done, total int)) (*ReconcileResult, error) {
@@ -26,62 +35,129 @@ func (imp *Importer) reconcileCandidates(ctx context.Context, candidates []Impor
 		DoneCandidates:  0,
 	}
 
+	type outcome struct {
+		resolved *ResolvedItem
+		rejected *RejectedItem
+		unknown  bool
+	}
+	outcomes := make([]outcome, len(candidates))
+
+	var doneCount atomic.Int64
+	var progressMu sync.Mutex
 	lastReport := time.Time{}
-	for i := range candidates {
-		if err := ctx.Err(); err != nil {
-			return result, err
+	bump := func() {
+		n := int(doneCount.Add(1))
+		if onProgress == nil {
+			return
 		}
-		c := &candidates[i]
-
-		switch c.Kind {
-		case ImportEntityShow:
-			resolved, err := imp.reconcileShow(ctx, c)
-			if err != nil {
-				result.Rejected = append(result.Rejected, RejectedItem{
-					Path:   c.RootPath,
-					Type:   c.Kind,
-					Reason: err.Error(),
-				})
-			} else {
-				result.Accepted = append(result.Accepted, *resolved)
-			}
-
-		case ImportEntityMovie:
-			resolved, err := imp.reconcileMovie(ctx, c)
-			if err != nil {
-				result.Rejected = append(result.Rejected, RejectedItem{
-					Path:   c.PrimaryPath,
-					Type:   c.Kind,
-					Reason: err.Error(),
-				})
-			} else {
-				result.Accepted = append(result.Accepted, *resolved)
-			}
-
-		case ImportEntityEpisode:
-			resolved, err := imp.reconcileEpisode(ctx, c)
-			if err != nil {
-				result.Rejected = append(result.Rejected, RejectedItem{
-					Path:   c.PrimaryPath,
-					Type:   c.Kind,
-					Reason: err.Error(),
-				})
-			} else {
-				result.Accepted = append(result.Accepted, *resolved)
-			}
-
-		default:
-			result.Unknown = append(result.Unknown, *c)
-		}
-
-		result.DoneCandidates++
-
-		if onProgress != nil && (result.DoneCandidates == len(candidates) || time.Since(lastReport) >= importProgressInterval) {
+		progressMu.Lock()
+		defer progressMu.Unlock()
+		if n == len(candidates) || time.Since(lastReport) >= importProgressInterval {
 			lastReport = time.Now()
-			onProgress(result.DoneCandidates, len(candidates))
+			onProgress(n, len(candidates))
 		}
 	}
 
+	runOne := func(i int) {
+		c := &candidates[i]
+		var resolved *ResolvedItem
+		var err error
+		switch c.Kind {
+		case ImportEntityShow:
+			resolved, err = imp.reconcileShow(ctx, c)
+		case ImportEntityMovie:
+			resolved, err = imp.reconcileMovie(ctx, c)
+		case ImportEntityEpisode:
+			resolved, err = imp.reconcileEpisode(ctx, c)
+		default:
+			outcomes[i].unknown = true
+			bump()
+			return
+		}
+		if err != nil {
+			rejectPath := c.PrimaryPath
+			if c.Kind == ImportEntityShow {
+				rejectPath = c.RootPath
+			}
+			outcomes[i].rejected = &RejectedItem{Path: rejectPath, Type: c.Kind, Reason: err.Error()}
+		} else {
+			outcomes[i].resolved = resolved
+		}
+		bump()
+	}
+
+	assemble := func() {
+		for i := range outcomes {
+			o := &outcomes[i]
+			switch {
+			case o.resolved != nil:
+				result.Accepted = append(result.Accepted, *o.resolved)
+			case o.rejected != nil:
+				result.Rejected = append(result.Rejected, *o.rejected)
+			case o.unknown:
+				result.Unknown = append(result.Unknown, candidates[i])
+			}
+		}
+		result.DoneCandidates = int(doneCount.Load())
+	}
+
+	// Phase 1: shows sequentially, so episode parent rows exist.
+	for i := range candidates {
+		if candidates[i].Kind != ImportEntityShow {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			assemble()
+			return result, err
+		}
+		runOne(i)
+	}
+
+	// Phase 2: movies and episodes through a bounded worker pool.
+	nonShow := 0
+	for i := range candidates {
+		if candidates[i].Kind != ImportEntityShow {
+			nonShow++
+		}
+	}
+	workers := reconcileConcurrency
+	if nonShow < workers {
+		workers = nonShow
+	}
+	if workers > 0 {
+		jobs := make(chan int)
+		var wg sync.WaitGroup
+		for range workers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range jobs {
+					if ctx.Err() != nil {
+						continue
+					}
+					runOne(i)
+				}
+			}()
+		}
+	feed:
+		for i := range candidates {
+			if candidates[i].Kind == ImportEntityShow {
+				continue
+			}
+			select {
+			case jobs <- i:
+			case <-ctx.Done():
+				break feed
+			}
+		}
+		close(jobs)
+		wg.Wait()
+	}
+
+	assemble()
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	return result, nil
 }
 
