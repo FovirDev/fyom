@@ -53,7 +53,7 @@ There is **no** `serve` subcommand, no `--config` flag, and no
 | Mode | Command | Behavior |
 |------|---------|----------|
 | Server (default) | `./dist/fyom [--mode serve]` | Chi router + embedded SPA on `server.host:server.port` (`0.0.0.0:27402` by default); library auto-refresh scheduler; graceful shutdown on SIGINT/SIGTERM |
-| Desktop | `./dist/fyom --mode desktop` | MyGo native-UI window by default (1280×800, close-to-tray, tray Show/Quit; `internal/desktopui`, consumer and admin pages, talking to the same in-process Chi router through `internal/client`; playback via external player or native `ui.Video` for streamed sources). `FYOM_DESKTOP_UI=web` selects the Vue-in-WebView shell instead: `internal/desktop.NewHandler` routes `/api/v1/*` to the in-process Chi router and everything else to embedded assets; playback runs in-page via Liberika with a user-operated external-player fallback (desktop only) |
+| Desktop | `./dist/fyom --mode desktop` | MyGo native-UI window by default (1280×800, close-to-tray, tray Show/Quit; `internal/desktopui`, consumer and admin pages, talking to the same in-process Chi router through `internal/client`; playback via the embedded libmpv player (`arixbit/mygo-player`) with external-player fallback). `FYOM_DESKTOP_UI=web` selects the Vue-in-WebView shell instead: `internal/desktop.NewHandler` routes `/api/v1/*` to the in-process Chi router and everything else to embedded assets; playback runs in-page via Liberika with a user-operated external-player fallback (desktop only) |
 | Repair (one-shot) | `./dist/fyom --mode repair [--apply] [--library-id ID] [--db-path …]` | Legacy-corruption repair/backfill (`internal/service.RepairService`), **dry-run by default**; `--apply` writes fixes (path normalization, double-nested path correction verified against the filesystem, NFO sidecar backfill, duplicate-show merging with episode repointing and user-state merge, orphan-episode reassignment, title/unique-id refresh from the NFO on disk). Container-like rows are report-only. Same operation via `POST /api/v1/admin/repair`. Idempotent; re-running after apply reports zero fixable items |
 
 `internal/app.RunModeSidecar` / `SidecarRunOptions` remain in
@@ -248,6 +248,8 @@ fyom/
 │   ├── middleware/      # Auth (DB-backed), RBAC/permissions, presign, error, logging
 │   ├── model/           # Domain types (MediaItem, User, ImportJob, NFO)
 │   ├── playback/        # Lean external-player invoker (fire-and-forget)
+│   ├── client/          # Go API client for the native desktop UI
+│   ├── desktopui/       # MyGo native desktop UI (consumer + admin pages, embedded player)
 │   ├── provider/        # MediaProvider interface + Registry (Local, S3)
 │   ├── repository/      # Database access layer + migration runner
 │   ├── service/         # Business logic (auth, importer pipeline, NFO parser)

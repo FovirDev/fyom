@@ -1320,10 +1320,10 @@ Work shipped after v26.12.13-alpha-7:
 - [x] **Consumer pages** (`internal/desktopui`) — login/register (incl. guest entry, see 9.12), dashboard (continue watching + recently added), library (virtualized poster grid, search/filter/sort, load-more pagination), media detail (status, versions, episodes, cast), player, profile; poster/backdrop decoding via a deduplicating downscaled-bitmap cache
 - [x] **Admin pages** — libraries (CRUD with native folder picker, per-library auto-refresh schedule, refresh triggering import with job polling, missing check, cascade delete), media (filters, pagination, episode expansion, delete), missing (scoped bulk delete), permissions matrix (single + batch grant/revoke), providers (structured S3 form with secret-redaction sentinel on edit), system (stats + import jobs), settings (incl. OIDC fields)
 - [x] **Native UI is the desktop default** — `FYOM_DESKTOP_UI=web` (also `0`/`false`/`off`) opts back into the Vue WebView shell; Taskfile `run`/`linux:run`/`dev:desktop` pin the default and `dev:desktop:web` runs the web shell
-- [x] **Playback strategy in the native UI** — local files launch the existing external-player path (resolved filesystem paths never reach the UI layer); streamed (absolute-URL) sources play in `ui.Video` with seek/volume/fullscreen and throttled progress write-back; full Liberika parity (track selection, gestures) is deferred to the planned successor integration of `arixbit/mygo-player` (libmpv) as the desktop player (see Future Plan 4)
+- [x] **Playback strategy in the native UI** — embedded player is `arixbit/mygo-player` v0.9.0 (libmpv, targets MyGo beta.13): local files open by validated absolute path resolved in-process via `playback.Service.ResolveTarget` (paths never leave the Go process or reach HTTP DTOs), streamed sources by presigned URL; controls include play/pause, seek, volume/mute, speed, chapters, subtitle/audio track selection, fullscreen and throttled progress write-back; when libmpv is unavailable at runtime the page falls back to the external player, which remains one click away in all states
 - [x] **Tests** — headless `ui.NewTester` interaction tests (login, guest entry, admin flow, non-admin route guard), client transport/contract tests, desktop toggle unit test; binaries smoke-verified on a real display
 - [x] **OIDC broker flow in the native UI** — system-browser authorization over a one-shot loopback listener (RFC 8252): `POST /auth/oidc/native/start` keeps the PKCE verifier/nonce server-side keyed by state (loopback redirect URIs only), `POST /auth/oidc/native/finish` exchanges the code for a normal session payload; covered by fake-IdP service/handler tests and a loopback UI test
-- [ ] Subtitle/audio-track selection for native playback — arrives with the planned `arixbit/mygo-player` integration (successor work; libmpv track/subtitle/chapter APIs exist upstream, `ui/video` has no track selection)
+- [x] Subtitle/audio-track selection for native playback — delivered by the `arixbit/mygo-player` integration (per-track pickers fed from libmpv track metadata, preferred languages seeded from the UI locale)
 
 # Production: Scaling & Ecosystem
 
@@ -1639,8 +1639,8 @@ More info about this Phase:
 
 > Trade-offs: Linux desktop requires GTK 4 at runtime (the Nix dev
 > shell provides it); WebKitGTK 6.0 is only needed by the opt-out web
-> shell, and GStreamer plugins only by the native `ui.Video`
-> streamed-playback path. Liberika in-page playback was verified
+> shell, and libmpv (system library or `MYGO_NATIVE_MPV`) only by the
+> embedded player. Liberika in-page playback was verified
 > infeasible on Linux WebKitGTK (2026-12-11, see 9.10); the web shell
 > therefore falls back to a user-selected external player (desktop
 > runtime only), the native UI uses the external player for local
@@ -1677,6 +1677,7 @@ More info about this Phase:
 
 ## Future Plan 4: Native UI Parity Gaps
 
-- [ ] Integrate `arixbit/mygo-player` (libmpv, targets MyGo v1.0.0-beta.13) as the desktop player, replacing the `ui.Video` streamed-playback path (successor work; includes libmpv library bundling for the Taskfile packaging builds)
-- [ ] Subtitle and audio-track selection for native playback (arrives with the `arixbit/mygo-player` integration; the external player and the web shell cover this today)
-- [ ] MKV/HEVC parity matrix for `ui.Video` on macOS (AVFoundation has no MKV support; the external player remains the path there until the `arixbit/mygo-player` integration)
+- [x] Integrate `arixbit/mygo-player` (libmpv, pinned v0.9.0, targets MyGo v1.0.0-beta.13) as the desktop player, replacing the `ui.Video` streamed-playback path; libmpv loads at runtime via `MYGO_NATIVE_MPV`, `mygo install`, exe-dir/plugin discovery, or the system library
+- [x] Subtitle and audio-track selection for native playback (libmpv track APIs via the integration)
+- [ ] Bundle libmpv into packaged builds (the deb declares the system `libmpv2` package; dmg/zip/Windows bundling next to the executable via plugin discovery is still open)
+- [ ] MKV/HEVC parity verification for the embedded player on macOS (the old `ui.Video`/AVFoundation MKV gap no longer applies to the desktop embedded path, but macOS playback is unverified in fyom CI)

@@ -38,7 +38,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 **Two modes, one binary:**
 
 - **Server/Headless** — `./dist/fyom` (default `--mode serve`), browser opens `http://your-server:27402`, done.
-- **Desktop** — MyGo native UI in a native window by default (consumer and admin pages, no WebView; local files play via external player, streamed sources via the native video player); set `FYOM_DESKTOP_UI=web` for the Vue-in-WebView shell (the same UI as the browser, in-page Liberika playback where supported).
+- **Desktop** — MyGo native UI in a native window by default (consumer and admin pages, no WebView; built-in libmpv-based player with subtitle/audio track selection, external player one click away); set `FYOM_DESKTOP_UI=web` for the Vue-in-WebView shell (the same UI as the browser, in-page Liberika playback where supported).
 
 ---
 
@@ -98,7 +98,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 - Liberika (WASM) in-browser player: raw MKV via FFmpeg WASM demux + WebCodecs decode, ASS subtitles/fonts via libass (serve/browser modes); pitch-preserving trick-play rates via SoundTouch tempo in the worker (`@fyom-org/liberika-web`, the fyom-org fork build of liberika)
 - Episode binge flow: player auto-advances to the next episode on end, with prev/next episode buttons in both the player controls and the episode detail page
 - Touch gestures on the player canvas: left-half swipe adjusts brightness (dimming overlay), right-half adjusts volume, long-press temporarily boosts playback speed; fullscreen locks landscape on handhelds
-- Desktop playback: the native desktop UI launches a detected external player (mpv/VLC-class) for local files with the saved resume position and uses the built-in native video player for streamed (S3) sources; the `FYOM_DESKTOP_UI=web` shell falls back to the external player when its WebView lacks WebCodecs (e.g. Linux WebKitGTK) or the codec is unsupported — desktop runtime only, never launched by a server host
+- Desktop playback: the native desktop UI plays local files and streamed (S3) sources in the built-in libmpv-based player (subtitle/audio track selection, chapters, resume write-back) and can open any item in a detected external player (mpv/VLC-class) with the saved resume position instead; the `FYOM_DESKTOP_UI=web` shell falls back to the external player when its WebView lacks WebCodecs (e.g. Linux WebKitGTK) or the codec is unsupported — desktop runtime only, never launched by a server host
 - Capability probe (Worker + OffscreenCanvas) diagnoses in-page playback support up front instead of failing mid-stream
 - Presigned URLs (HMAC-SHA256, path-bound signatures) — works with S3, local disk, CDN
 - Watch progress tracking with auto-status transitions (none → watching → watched)
@@ -159,7 +159,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 
 - **Go** 1.27+
 - **Bun** (package manager & script runner; provided by `nix develop`) + **Node.js ≥26** (some build scripts call `node` directly)
-- **MyGo desktop prerequisites** (Linux only): GTK 4 (`nix develop` provides it; WebKitGTK 6.0 only for the `FYOM_DESKTOP_UI=web` shell, GStreamer plugins only for native streamed playback)
+- **MyGo desktop prerequisites** (Linux only): GTK 4 (`nix develop` provides it; WebKitGTK 6.0 only for the `FYOM_DESKTOP_UI=web` shell; libmpv for the embedded player via system library, `mygo install github.com/arixbit/mygo-player`, or `MYGO_NATIVE_MPV` — otherwise playback falls back to the external player)
 - **Task** — `go install github.com/go-task/task/v3/cmd/task@latest`
 - **Nix (Optional but recommended)** — <https://nixos.org> (Use `nix develop` to get into full development environment)
   Nix dev shell covers Linux (amd64/arm64) and Apple Silicon; on Intel Macs install Go/Bun/Node/Task directly (versions as in the macOS CI job).
