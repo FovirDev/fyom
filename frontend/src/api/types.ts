@@ -25,6 +25,7 @@ export interface LoginData {
 export interface SystemStatusData {
   initialized: boolean;
   allow_registration: boolean;
+  guest_enabled?: boolean;
   default_locale: string;
   supported_locales: string[];
 }

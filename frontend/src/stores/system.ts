@@ -10,6 +10,7 @@ type MaybeEnvelope<T> = ApiEnvelope<T> | T;
 
 interface NormalizedSystemStatus {
   initialized: boolean;
+  guestEnabled?: boolean;
   defaultLocale?: string;
   supportedLocales?: string[];
 }
@@ -17,6 +18,7 @@ interface NormalizedSystemStatus {
 export const useSystemStore = defineStore('system', () => {
   const status = ref<SystemStatus>('unknown');
   const checkedOnce = ref(false);
+  const guestEnabled = ref(false);
   const lastError = ref('');
   const defaultLocale = ref<string>('');
   const supportedLocales = ref<string[]>([]);
@@ -67,6 +69,8 @@ export const useSystemStore = defineStore('system', () => {
 
       const normalized = normalizeSystemStatus(response.data);
 
+      guestEnabled.value = normalized.guestEnabled === true;
+
       // Persist i18n config from the backend response.
       if (normalized.defaultLocale) {
         defaultLocale.value = normalized.defaultLocale;
@@ -113,6 +117,7 @@ export const useSystemStore = defineStore('system', () => {
     checkedOnce.value = false;
     lastError.value = '';
     defaultLocale.value = '';
+    guestEnabled.value = false;
     supportedLocales.value = [];
     fetchPromise = null;
   }
@@ -122,6 +127,7 @@ export const useSystemStore = defineStore('system', () => {
     checkedOnce,
     lastError,
     defaultLocale,
+    guestEnabled,
     supportedLocales,
     isChecking,
     isInitialized,
@@ -143,6 +149,7 @@ function normalizeSystemStatus(value: unknown): NormalizedSystemStatus {
 
   const result: NormalizedSystemStatus = {
     initialized: data.initialized === true,
+    guestEnabled: data.guest_enabled === true,
   };
 
   if (typeof data.default_locale === 'string' && data.default_locale) {

@@ -86,6 +86,14 @@
         <a class="oidc-btn" href="/api/v1/auth/oidc/login">{{ $t('auth.oidcSignInWith', { name: oidcDisplayName }) }}</a>
       </div>
 
+      <div v-if="systemStore.guestEnabled" class="oidc-block">
+        <div class="oidc-divider"><span>{{ $t('auth.oidcOr') }}</span></div>
+        <button type="button" class="oidc-btn guest-btn" :disabled="loading || guestLoading" @click="handleGuest">
+          <span v-if="guestLoading" class="spinner" aria-hidden="true"></span>
+          {{ guestLoading ? $t('auth.guestEntering') : $t('auth.continueAsGuest') }}
+        </button>
+      </div>
+
       <p class="bottom-link">
         {{ $t('auth.noAccount') }}
         <router-link to="/register"> {{ $t('auth.createOne') }} </router-link>
@@ -103,6 +111,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useUserStore } from '@/stores/user';
+import { useSystemStore } from '@/stores/system';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import { getOIDCConfig } from '@/api/auth';
 import { isDesktopMode } from '@/lib/runtime/env';
@@ -114,6 +123,7 @@ type LoginField = 'username' | 'password';
 const router = useRouter();
 const route = useRoute();
 const store = useUserStore();
+const systemStore = useSystemStore();
 
 const usernameInput = ref<HTMLInputElement | null>(null);
 const passwordInput = ref<HTMLInputElement | null>(null);
@@ -121,6 +131,7 @@ const passwordInput = ref<HTMLInputElement | null>(null);
 const username = ref('');
 const password = ref('');
 const loading = ref(false);
+const guestLoading = ref(false);
 const error = ref('');
 const showPassword = ref(false);
 const oidcEnabled = ref(false);
@@ -141,6 +152,7 @@ const registeredMessage = computed(() => {
 });
 
 onMounted(async () => {
+  void systemStore.fetchSystemStatus();
   await nextTick();
 
   // OIDC callback landing: redeem the one-time code for a session.
@@ -205,6 +217,26 @@ async function handleLogin(): Promise<void> {
     }
   } finally {
     loading.value = false;
+  }
+}
+
+async function handleGuest() {
+  if (loading.value || guestLoading.value) return;
+
+  error.value = '';
+  guestLoading.value = true;
+
+  try {
+    const ok = await store.probeGuestSession();
+    if (!ok) {
+      error.value = t('auth.guestUnavailable');
+      return;
+    }
+    await router.replace(getRedirectPath());
+  } catch {
+    error.value = t('auth.guestUnavailable');
+  } finally {
+    guestLoading.value = false;
   }
 }
 
@@ -693,5 +725,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 .oidc-btn:hover {
   background: #2a2a3e;
+}
+.guest-btn {
+  width: 100%;
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.guest-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 </style>
