@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,25 +26,42 @@ type runningImport struct {
 
 var importRunSeq atomic.Int64
 
-// registerRunningImport derives a cancellable context for an async import
-// and records it under libraryID (when non-empty). The returned cleanup
-// func must be called when the import ends; it unregisters the run,
-// cancels its context, and closes the run's done channel.
-func registerRunningImport(libraryID string) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(context.Background())
+// ErrImportAlreadyRunning is returned when a scan is requested for a
+// library that already has one in flight. The importer is
+// single-flight per library at this layer (the HTTP/scheduler
+// coordinator gates earlier with its own 409/skip); registering a
+// second run would also break delete-time cancellation, which tracks
+// exactly one run per library here.
+var ErrImportAlreadyRunning = errors.New("import already running for library")
+
+// beginLibraryImport derives a cancellable context for an import and
+// registers it under libraryID as the library's single active run.
+// started=false means a run is already active and nothing was
+// registered. The returned cleanup func must be called when the run
+// ends; it unregisters the run (only if it is still the registered
+// one), cancels its context, and closes the run's done channel.
+// An empty libraryID skips registration (legacy callers/tests) and
+// always starts.
+func beginLibraryImport(parent context.Context, libraryID string) (runCtx context.Context, cleanup func(), started bool) {
+	ctx, cancel := context.WithCancel(parent)
 	if libraryID == "" {
-		return ctx, cancel
+		return ctx, cancel, true
+	}
+	activeImports.Lock()
+	if activeImports.byLibrary[libraryID] != nil {
+		activeImports.Unlock()
+		cancel()
+		return nil, nil, false
 	}
 	run := &runningImport{
 		id:     importRunSeq.Add(1),
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
-	activeImports.Lock()
 	activeImports.byLibrary[libraryID] = run
 	activeImports.Unlock()
 
-	return ctx, func() {
+	cleanup = func() {
 		activeImports.Lock()
 		if current := activeImports.byLibrary[libraryID]; current != nil && current.id == run.id {
 			delete(activeImports.byLibrary, libraryID)
@@ -52,6 +70,7 @@ func registerRunningImport(libraryID string) (context.Context, func()) {
 		cancel()
 		close(run.done)
 	}
+	return ctx, cleanup, true
 }
 
 // CancelLibraryImport stops the in-flight async import for libraryID, if

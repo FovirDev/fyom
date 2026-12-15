@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -621,7 +622,11 @@ func (s *Server) checkAndRefreshLibraries(ctx context.Context) {
 			imp.SetLibraryID(libraryID)
 
 			if _, err := imp.ImportRequest(ctx, sourcePath); err != nil {
-				s.logger.Error("scheduler: import failed", "library_id", libraryID, "error", err)
+				if errors.Is(err, service.ErrImportAlreadyRunning) {
+					s.logger.Info("scheduler: import already running for library, skipping", "library_id", libraryID)
+				} else {
+					s.logger.Error("scheduler: import failed", "library_id", libraryID, "error", err)
+				}
 				return
 			}
 

@@ -62,6 +62,17 @@ func (imp *Importer) SetLibraryID(id string) {
 func (imp *Importer) ImportLibrary(ctx context.Context, libraryID string) (*model.ImportSummary, error) {
 	imp.SetLibraryID(libraryID)
 
+	// Single-flight: refuse to run concurrently with an async import
+	// of the same library (and register so library deletion can
+	// cancel this run too). The run context derives from the
+	// caller's ctx, so caller cancellation still applies.
+	runCtx, cleanup, started := beginLibraryImport(ctx, libraryID)
+	if !started {
+		return nil, ErrImportAlreadyRunning
+	}
+	defer cleanup()
+	ctx = runCtx
+
 	// Look up the library to get its source path and type.
 	var sourcePath string
 	var libType string
@@ -168,12 +179,17 @@ func (imp *Importer) ImportRequest(ctx context.Context, sourcePath string) (*mod
 		return nil, &errors.AppError{Code: 404, Message: "directory not found"}
 	}
 
+	runCtx, cleanup, started := beginLibraryImport(context.Background(), imp.libraryID)
+	if !started {
+		return nil, ErrImportAlreadyRunning
+	}
+
 	job, err := imp.jobRepo.Create(ctx, sourcePath, imp.libraryID)
 	if err != nil {
+		cleanup()
 		return nil, errors.Wrap(err, errors.ErrInternal)
 	}
 
-	runCtx, cleanup := registerRunningImport(imp.libraryID)
 	go func() {
 		defer cleanup()
 		imp.runImport(runCtx, job.ID, sourcePath)
