@@ -224,3 +224,60 @@ func (h *OIDCHandler) Exchange(w http.ResponseWriter, r *http.Request) {
 		User:        sanitizeUser(user),
 	})
 }
+
+// NativeStart begins a native-app OIDC flow for a loopback redirect
+// URI: the PKCE verifier, nonce and redirect URI stay server-side
+// keyed by the returned state, so no cookies are involved.
+func (h *OIDCHandler) NativeStart(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.resolved(w, r); !ok {
+		return
+	}
+	var req struct {
+		RedirectURI string `json:"redirect_uri"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.RedirectURI == "" {
+		response.ErrorCode(w, http.StatusBadRequest, errors.CodeValidation, "")
+		return
+	}
+	authURL, state, err := h.svc.NativeAuthorizationURL(r.Context(), req.RedirectURI)
+	if err != nil {
+		slog.Warn("auth_rejected", "reason", "oidc_native_start_failed", "path", r.URL.Path, "error", err)
+		response.ErrorCode(w, http.StatusBadRequest, errors.CodeValidation, "")
+		return
+	}
+	response.Success(w, map[string]interface{}{
+		"auth_url":   authURL,
+		"state":      state,
+		"expires_in": 300,
+	})
+}
+
+// NativeFinish completes a native flow: the desktop client posts
+// the loopback-delivered code and state, and receives the same
+// session payload as password login.
+func (h *OIDCHandler) NativeFinish(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.resolved(w, r); !ok {
+		return
+	}
+	var req struct {
+		Code  string `json:"code"`
+		State string `json:"state"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Code == "" || req.State == "" {
+		response.ErrorCode(w, http.StatusUnauthorized, errors.CodeUnauthorized, "")
+		return
+	}
+	token, user, err := h.svc.NativeExchange(r.Context(), req.Code, req.State)
+	if err != nil {
+		slog.Warn("auth_rejected", "reason", "oidc_native_exchange_failed", "path", r.URL.Path, "error", err)
+		response.ErrorCode(w, http.StatusUnauthorized, errors.CodeUnauthorized, "")
+		return
+	}
+	response.Success(w, LoginResponse{
+		AccessToken: token,
+		Token:       token,
+		TokenType:   "Bearer",
+		ExpiresIn:   h.tokenTTLSeconds,
+		User:        sanitizeUser(user),
+	})
+}

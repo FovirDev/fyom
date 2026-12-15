@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -44,6 +45,9 @@ type OIDCService struct {
 
 	codesMu sync.Mutex
 	codes   map[string]oidcCodeEntry
+
+	nativeMu      sync.Mutex
+	nativePending map[string]nativePendingEntry
 }
 
 type oidcCodeEntry struct {
@@ -52,17 +56,30 @@ type oidcCodeEntry struct {
 	expires time.Time
 }
 
+// nativePendingEntry holds one in-flight native (loopback) OIDC flow
+// keyed by state, mirroring the cookie triple of the browser flow.
+type nativePendingEntry struct {
+	verifier    string
+	nonce       string
+	redirectURI string
+	expires     time.Time
+}
+
+// oidcNativeTTL bounds how long a native login attempt stays valid.
+const oidcNativeTTL = 5 * time.Minute
+
 // oidcCodeTTL bounds how long a one-time exchange code stays valid.
 const oidcCodeTTL = 5 * time.Minute
 
 // NewOIDCService creates an OIDCService.
 func NewOIDCService(cfg config.OIDC, auth *AuthService, userRepo *repository.UserRepository, settingRepo *repository.SystemSettingRepository) *OIDCService {
 	return &OIDCService{
-		cfg:         cfg,
-		auth:        auth,
-		userRepo:    userRepo,
-		settingRepo: settingRepo,
-		codes:       make(map[string]oidcCodeEntry),
+		cfg:           cfg,
+		auth:          auth,
+		userRepo:      userRepo,
+		settingRepo:   settingRepo,
+		codes:         make(map[string]oidcCodeEntry),
+		nativePending: make(map[string]nativePendingEntry),
 	}
 }
 
@@ -251,6 +268,101 @@ func (s *OIDCService) AuthorizationURL(ctx context.Context, redirectURI, state, 
 func pkceChallenge(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func randomStateHex() (string, error) {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw), nil
+}
+
+// ValidateLoopbackRedirectURI accepts only plain loopback HTTP
+// redirect URIs (RFC 8252 native-app shape): scheme http, host
+// 127.0.0.1/localhost/::1, no userinfo, query or fragment.
+func ValidateLoopbackRedirectURI(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return fmt.Errorf("parse redirect uri: %w", err)
+	}
+	if u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("redirect uri must be plain loopback http without query or fragment")
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+	default:
+		return fmt.Errorf("redirect uri host must be loopback")
+	}
+	if u.Path == "" {
+		return fmt.Errorf("redirect uri path must not be empty")
+	}
+	return nil
+}
+
+// NativeAuthorizationURL starts a native-app OIDC flow: it stores
+// the PKCE verifier, nonce and loopback redirect URI server-side
+// keyed by a fresh state, and returns the IdP authorize URL for the
+// system browser to visit.
+func (s *OIDCService) NativeAuthorizationURL(ctx context.Context, redirectURI string) (string, string, error) {
+	if err := ValidateLoopbackRedirectURI(redirectURI); err != nil {
+		return "", "", err
+	}
+	state, err := randomStateHex()
+	if err != nil {
+		return "", "", fmt.Errorf("generate state: %w", err)
+	}
+	nonce, err := randomStateHex()
+	if err != nil {
+		return "", "", fmt.Errorf("generate nonce: %w", err)
+	}
+	verifier := oauth2.GenerateVerifier()
+
+	s.nativeMu.Lock()
+	now := time.Now()
+	for k, e := range s.nativePending {
+		if now.After(e.expires) {
+			delete(s.nativePending, k)
+		}
+	}
+	if s.nativePending == nil {
+		s.nativePending = make(map[string]nativePendingEntry)
+	}
+	s.nativePending[state] = nativePendingEntry{
+		verifier:    verifier,
+		nonce:       nonce,
+		redirectURI: redirectURI,
+		expires:     now.Add(oidcNativeTTL),
+	}
+	s.nativeMu.Unlock()
+
+	authURL, err := s.AuthorizationURL(ctx, redirectURI, state, nonce, verifier)
+	if err != nil {
+		s.nativeMu.Lock()
+		delete(s.nativePending, state)
+		s.nativeMu.Unlock()
+		return "", "", err
+	}
+	return authURL, state, nil
+}
+
+// NativeExchange completes a native flow: consumes the pending entry
+// for state (single-use, deleted on any attempt) and exchanges the
+// authorization code with the stored verifier and redirect URI.
+func (s *OIDCService) NativeExchange(ctx context.Context, code, state string) (string, *model.User, error) {
+	s.nativeMu.Lock()
+	entry, ok := s.nativePending[state]
+	if ok {
+		delete(s.nativePending, state)
+	}
+	s.nativeMu.Unlock()
+	if !ok || time.Now().After(entry.expires) {
+		return "", nil, fmt.Errorf("invalid or expired native oidc state")
+	}
+	if code == "" {
+		return "", nil, fmt.Errorf("oidc code missing")
+	}
+	return s.Exchange(ctx, code, entry.verifier, entry.nonce, entry.redirectURI)
 }
 
 // Exchange completes the authorization-code flow: exchanges the code

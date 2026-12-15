@@ -143,6 +143,8 @@ func setupOIDCHandlerServer(t *testing.T, idp *fakeIDPForHandler, enabled bool) 
 	mux.HandleFunc("/api/v1/auth/oidc/login", oidcHandler.Login)
 	mux.HandleFunc("/api/v1/auth/oidc/callback", oidcHandler.Callback)
 	mux.HandleFunc("/api/v1/auth/oidc/exchange", oidcHandler.Exchange)
+	mux.HandleFunc("/api/v1/auth/oidc/native/start", oidcHandler.NativeStart)
+	mux.HandleFunc("/api/v1/auth/oidc/native/finish", oidcHandler.NativeFinish)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv

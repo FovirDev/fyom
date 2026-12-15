@@ -225,6 +225,8 @@ func registerPublicRoutes(
 	r.Get("/api/v1/auth/oidc/login", oidcHandler.Login)
 	r.Get("/api/v1/auth/oidc/callback", oidcHandler.Callback)
 	r.Post("/api/v1/auth/oidc/exchange", oidcHandler.Exchange)
+	r.Post("/api/v1/auth/oidc/native/start", oidcHandler.NativeStart)
+	r.Post("/api/v1/auth/oidc/native/finish", oidcHandler.NativeFinish)
 
 	r.Get("/healthz", diagHandler.Healthz)
 	r.Get("/readyz", diagHandler.Readyz)
