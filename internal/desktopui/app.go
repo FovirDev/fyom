@@ -24,7 +24,7 @@ type API interface {
 	Register(ctx context.Context, username, password string) (*client.LoginData, error)
 	Me(ctx context.Context) (*client.User, error)
 	ChangePassword(ctx context.Context, oldPassword, newPassword string) error
-	UpdatePreferences(ctx context.Context, language string) (*client.User, error)
+	UpdatePreferences(ctx context.Context, language, audioLangs string) (*client.User, error)
 	OIDCConfig(ctx context.Context) (*client.OIDCConfig, error)
 	ListMedia(ctx context.Context, p client.ListParams) (*client.MediaList, error)
 	Genres(ctx context.Context, p client.ListParams) ([]string, error)

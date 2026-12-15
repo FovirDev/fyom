@@ -8,11 +8,12 @@ package client
 // User mirrors the sanitized user object returned by /auth/me and login.
 // Note the backend field is "id" (internal/model.User), not "user_id".
 type User struct {
-	ID                string `json:"id"`
-	Username          string `json:"username"`
-	Role              string `json:"role"`
-	Disabled          bool   `json:"disabled,omitempty"`
-	PreferredLanguage string `json:"preferred_language,omitempty"`
+	ID                  string `json:"id"`
+	Username            string `json:"username"`
+	Role                string `json:"role"`
+	Disabled            bool   `json:"disabled,omitempty"`
+	PreferredLanguage   string `json:"preferred_language,omitempty"`
+	PreferredAudioLangs string `json:"preferred_audio_langs,omitempty"`
 }
 
 // IsGuest reports whether the user is the singleton guest account.

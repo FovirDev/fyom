@@ -62,10 +62,11 @@ func (c *Client) ChangePassword(ctx context.Context, oldPassword, newPassword st
 	return c.call(ctx, http.MethodPut, "/api/v1/auth/me/password", nil, body, nil)
 }
 
-// UpdatePreferences sets the current user's preferred language.
-func (c *Client) UpdatePreferences(ctx context.Context, language string) (*User, error) {
+// UpdatePreferences sets the current user's preferred language and
+// preferred audio languages (comma-separated ISO codes, "" clears).
+func (c *Client) UpdatePreferences(ctx context.Context, language, audioLangs string) (*User, error) {
 	var out User
-	body := map[string]string{"preferred_language": language}
+	body := map[string]string{"preferred_language": language, "preferred_audio_langs": audioLangs}
 	if err := c.call(ctx, http.MethodPut, "/api/v1/auth/me/preferences", nil, body, &out); err != nil {
 		return nil, err
 	}

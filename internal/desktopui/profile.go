@@ -8,6 +8,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// validAudioLangList reports whether every comma-separated token is
+// a plausible language tag (2-3 letter primary subtag, optional
+// region). Empty input is valid (clears the preference).
+func validAudioLangList(raw string) bool {
+	for _, part := range strings.Split(raw, ",") {
+		tok := strings.TrimSpace(strings.ToLower(part))
+		if tok == "" {
+			continue
+		}
+		primary, rest, _ := strings.Cut(tok, "-")
+		if len(primary) != 2 && len(primary) != 3 {
+			return false
+		}
+		for _, r := range primary {
+			if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz", r) {
+				return false
+			}
+		}
+		if strings.Contains(tok, "-") && rest == "" {
+			return false
+		}
+	}
+	return true
+}
+
 func localeName(code string) string {
 	switch code {
 	case "zh":
@@ -39,15 +64,24 @@ func (a *App) profilePage() {
 				}
 			}
 			lang := ui.NewSignal(a.locale.Peek())
+			audioLangs := ui.NewSignal("")
+			if user != nil {
+				audioLangs.Set(user.PreferredAudioLangs)
+			}
 			langErr := ui.NewSignal("")
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(func() string { return a.T("profile.language") }).Style(fieldLbl)
 				ui.SelectNamed(lang, SupportedLocales, localeName).Label("Language").Style(s.Width(180))
 				ui.Button(func() string { return a.T("common.save") }).Label("Save language").
 					OnClick(func() {
-						want := lang.Peek()
+						wantLang := lang.Peek()
+						wantAudio := audioLangs.Peek()
+						if !validAudioLangList(wantAudio) {
+							langErr.Set(a.T("profile.audioLangsInvalid"))
+							return
+						}
 						a.mutate(func() error {
-							updated, err := a.api.UpdatePreferences(context.Background(), want)
+							updated, err := a.api.UpdatePreferences(context.Background(), wantLang, wantAudio)
 							if err == nil && updated != nil {
 								a.pendingUser = updated
 							}
@@ -60,13 +94,20 @@ func (a *App) profilePage() {
 							langErr.Set("")
 							if a.pendingUser != nil {
 								a.user.Set(a.pendingUser)
+								if a.pendingUser.PreferredAudioLangs != "" {
+									audioLangs.Set(a.pendingUser.PreferredAudioLangs)
+								}
 							}
-							a.locale.Set(want)
+							a.locale.Set(wantLang)
 							a.toast(a.T("common.saved"))
 						})
 					})
 			})
 			ui.Text(langErr).Style(errorStyle)
+			if user != nil && !user.IsGuest() {
+				ui.TextInput(audioLangs).Placeholder("ja, en").Label("Preferred audio languages")
+				ui.Text(func() string { return a.T("profile.audioLangsHint") }).Style(smallMuted)
+			}
 			if user != nil && !user.IsGuest() {
 				a.passwordSection()
 			}

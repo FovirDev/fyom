@@ -67,9 +67,83 @@ func seekDiffers(a, b float64) bool {
 	return true
 }
 
+var iso3to1 = map[string]string{
+	"jpn": "ja", "eng": "en", "enm": "en", "zho": "zh", "chi": "zh",
+	"kor": "ko", "ara": "ar", "ger": "de", "deu": "de", "fre": "fr",
+	"fra": "fr", "spa": "es", "ita": "it", "por": "pt", "rus": "ru",
+	"hin": "hi", "tha": "th", "tur": "tr", "pol": "pl", "dut": "nl",
+	"nld": "nl", "ind": "id", "may": "ms", "msa": "ms", "vie": "vi",
+	"heb": "he", "ukr": "uk", "ces": "cs", "hun": "hu", "ell": "el",
+}
+
 func primarySubtag(tag string) string {
 	primary, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(tag)), "-")
+	if mapped, ok := iso3to1[primary]; ok {
+		return mapped
+	}
 	return primary
+}
+
+func parseAudioLangPrefs(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if tok := strings.TrimSpace(strings.ToLower(part)); tok != "" {
+			out = append(out, tok)
+		}
+	}
+	return out
+}
+
+// pickDefaultAudioID chooses the initial audio track: explicit user
+// audio-language preferences first, then the work's original
+// language, then a default-flagged track, then the UI locale, then
+// the first audio track. ok is false when there are no audio tracks.
+func (a *App) userAudioPrefs() []string {
+	if u := a.user.Peek(); u != nil {
+		return parseAudioLangPrefs(u.PreferredAudioLangs)
+	}
+	return nil
+}
+
+func pickDefaultAudioID(tracks []mpvplayer.Track, originLang string, userPrefs []string, locale string) (int64, bool) {
+	audios := make([]mpvplayer.Track, 0, len(tracks))
+	for _, t := range tracks {
+		if t.Type == mpvplayer.TrackAudio {
+			audios = append(audios, t)
+		}
+	}
+	if len(audios) == 0 {
+		return 0, false
+	}
+	matchFirst := func(pref string) (int64, bool) {
+		if pref == "" {
+			return 0, false
+		}
+		for _, t := range audios {
+			if primarySubtag(t.Lang) == pref {
+				return t.ID, true
+			}
+		}
+		return 0, false
+	}
+	for _, pref := range userPrefs {
+		if id, ok := matchFirst(primarySubtag(pref)); ok {
+			return id, true
+		}
+	}
+	if id, ok := matchFirst(primarySubtag(originLang)); ok {
+		return id, true
+	}
+	for _, t := range audios {
+		if t.Default {
+			return t.ID, true
+		}
+	}
+	if id, ok := matchFirst(primarySubtag(locale)); ok {
+		return id, true
+	}
+	return audios[0].ID, true
 }
 
 // pickDefaultSubtitleID mirrors the web player's policy
@@ -412,7 +486,7 @@ func (a *App) playerPage(id string) {
 									}
 								})
 							}
-							a.setupPlayerWatches(p, ctx, playerSig, snapSig, durationSig, tracksSig, seekSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, chromeSig, &idleTicks, onEnded, pb.subtitles, a.locale.Peek(), saveProgress, &lastSaved)
+							a.setupPlayerWatches(p, ctx, playerSig, snapSig, durationSig, tracksSig, seekSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, chromeSig, &idleTicks, onEnded, pb.subtitles, pb.detail.item.Language, a.userAudioPrefs(), a.locale.Peek(), saveProgress, &lastSaved)
 							poke()
 						}
 						ui.Box().Style(s.Size(s.Fill)).Children(func() {
@@ -432,6 +506,13 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 		return
 	}
 	audioLangs, subLangs := preferredLangs(a.locale.Peek())
+	if u := a.user.Peek(); u != nil {
+		if prefs := parseAudioLangPrefs(u.PreferredAudioLangs); len(prefs) != 0 {
+			audioLangs = prefs
+		} else if origin := primarySubtag(pb.detail.item.Language); origin != "" {
+			audioLangs = append([]string{origin}, audioLangs...)
+		}
+	}
 	playerOpts := mpvplayer.Options{
 		PreferredAudioLangs: audioLangs,
 		PreferredSubLangs:   subLangs,
@@ -517,9 +598,10 @@ func nextEpisodeID(currentID string, eps []client.MediaItem) string {
 	return ""
 }
 
-func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, chromeSig *ui.Signal[bool], idleTicks *int, onEnded func(), subs []client.SubtitleFile, locale string, saveProgress func(int, int, bool), lastSaved *int) {
+func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, chromeSig *ui.Signal[bool], idleTicks *int, onEnded func(), subs []client.SubtitleFile, originLang string, userPrefs []string, locale string, saveProgress func(int, int, bool), lastSaved *int) {
 	wasEOF := false
 	policyDone := false
+	audioPolicyDone := false
 	var tick func()
 	tick = func() {
 		if playerSig.Peek() != p {
@@ -544,6 +626,15 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 				policyDone = true
 				if snap.SubTrackID != chosen {
 					_ = p.SelectSubtitleTrack(chosen)
+				}
+			}
+		}
+		if !*audManual && !audioPolicyDone {
+			if chosen, ok := pickDefaultAudioID(snap.Tracks, originLang, userPrefs, locale); ok {
+				if snap.AudioTrackID == chosen {
+					audioPolicyDone = true
+				} else {
+					_ = p.SelectAudioTrack(chosen)
 				}
 			}
 		}

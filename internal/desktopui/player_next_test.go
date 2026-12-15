@@ -101,3 +101,45 @@ func TestPickDefaultSubtitleID(t *testing.T) {
 	_, _, ok = pickDefaultSubtitleID(tracks[:1], nil, "en")
 	assert.False(t, ok)
 }
+
+func TestPickDefaultAudioID(t *testing.T) {
+	aud := func(id int64, lang string, def bool) mpvplayer.Track {
+		return mpvplayer.Track{ID: id, Type: mpvplayer.TrackAudio, Lang: lang, Default: def}
+	}
+	tracks := []mpvplayer.Track{
+		aud(1, "ja", true),
+		aud(2, "en", true),
+		aud(3, "zh", false),
+	}
+
+	// Explicit user preference wins over origin and default.
+	id, ok := pickDefaultAudioID(tracks, "ja", []string{"en"}, "zh")
+	assert.True(t, ok)
+	assert.Equal(t, int64(2), id)
+
+	// Origin language wins over default flag and UI locale.
+	id, ok = pickDefaultAudioID(tracks, "jpn", nil, "en")
+	assert.True(t, ok)
+	assert.Equal(t, int64(1), id)
+
+	// No origin: default flag wins over UI locale.
+	id, ok = pickDefaultAudioID(tracks, "", nil, "en")
+	assert.True(t, ok)
+	assert.Equal(t, int64(1), id)
+
+	// No origin and no default flags: UI locale wins.
+	tracks[0].Default = false
+	tracks[1].Default = false
+	id, ok = pickDefaultAudioID(tracks, "", nil, "en")
+	assert.True(t, ok)
+	assert.Equal(t, int64(2), id)
+
+	// Nothing matches: first audio track.
+	id, ok = pickDefaultAudioID(tracks, "", nil, "ko")
+	assert.True(t, ok)
+	assert.Equal(t, int64(1), id)
+
+	// No audio tracks.
+	_, ok = pickDefaultAudioID(nil, "ja", nil, "en")
+	assert.False(t, ok)
+}
