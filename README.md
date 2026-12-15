@@ -9,7 +9,7 @@
 [![Status](https://img.shields.io/badge/Status-Alpha-orange.svg)]()
 [![Go](https://img.shields.io/badge/Go-v1.27+-00add8.svg?logo=go)](https://go.dev)
 [![Vue](https://img.shields.io/badge/Vue-v3-42b883.svg?logo=vuedotjs)](https://vuejs.org)
-[![MyGo](https://img.shields.io/badge/MyGo-v1.0.0--beta.11-blue)](https://github.com/egoist/mygo)
+[![MyGo](https://img.shields.io/badge/MyGo-v1.0.0--beta.13-blue)](https://github.com/egoist/mygo)
 
 </div>
 
@@ -38,7 +38,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 **Two modes, one binary:**
 
 - **Server/Headless** — `./dist/fyom` (default `--mode serve`), browser opens `http://your-server:27402`, done.
-- **Desktop** — MyGo native UI in a native window by default (no WebView); set `FYOM_DESKTOP_UI=web` for the Vue-in-WebView shell with in-page Liberika playback where the WebView supports it, otherwise external-player launch (desktop only).
+- **Desktop** — MyGo native UI in a native window by default (consumer and admin pages, no WebView; local files play via external player, streamed sources via the native video player); set `FYOM_DESKTOP_UI=web` for the Vue-in-WebView shell (the same UI as the browser, in-page Liberika playback where supported).
 
 ---
 
@@ -98,7 +98,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 - Liberika (WASM) in-browser player: raw MKV via FFmpeg WASM demux + WebCodecs decode, ASS subtitles/fonts via libass (serve/browser modes); pitch-preserving trick-play rates via SoundTouch tempo in the worker (`@fyom-org/liberika-web`, the fyom-org fork build of liberika)
 - Episode binge flow: player auto-advances to the next episode on end, with prev/next episode buttons in both the player controls and the episode detail page
 - Touch gestures on the player canvas: left-half swipe adjusts brightness (dimming overlay), right-half adjusts volume, long-press temporarily boosts playback speed; fullscreen locks landscape on handhelds
-- Desktop external-player fallback: when the WebView lacks WebCodecs (e.g. Linux WebKitGTK) or the codec is unsupported, launch a detected native player (mpv/VLC-class) with the file path and saved resume position — desktop runtime only, never launched by a server host
+- Desktop playback: the native desktop UI launches a detected external player (mpv/VLC-class) for local files with the saved resume position and uses the built-in native video player for streamed (S3) sources; the `FYOM_DESKTOP_UI=web` shell falls back to the external player when its WebView lacks WebCodecs (e.g. Linux WebKitGTK) or the codec is unsupported — desktop runtime only, never launched by a server host
 - Capability probe (Worker + OffscreenCanvas) diagnoses in-page playback support up front instead of failing mid-stream
 - Presigned URLs (HMAC-SHA256, path-bound signatures) — works with S3, local disk, CDN
 - Watch progress tracking with auto-status transitions (none → watching → watched)
@@ -107,8 +107,8 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 - JWT authentication with bcrypt password hashing
 - RBAC: Admin / User roles enforced server-side (no client-side role storage)
 - Per-library access control with practical UI
-- Optional OIDC single sign-on (browser mode; config `auth.oidc`, see docs/ARCHITECTURE.md Section 9)
-- Optional read-only guest browsing (disabled by default; admin enables it in Settings and grants libraries in Permissions)
+- Optional OIDC single sign-on (browser mode and the `FYOM_DESKTOP_UI=web` desktop shell; the native desktop UI does not yet broker the OIDC redirect — config `auth.oidc`, see docs/ARCHITECTURE.md Section 9)
+- Optional read-only guest browsing (disabled by default; admin enables it in Settings and grants libraries in Permissions; both login pages offer a guest entry when enabled)
 - RBAC route guards verified via API on every admin navigation
 - First-run self-registration: with zero users, `/register` is open
   and the first registered account becomes admin
@@ -138,8 +138,8 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 
 **Desktop Runtime**
 - MyGo system tray with close-to-tray (window close hides) and real quit sequencing from the tray menu
-- In-process API serving via the `mygo` protocol scheme — no sidecar process, no local TCP port
-- Frontend requests stay same-origin at `mygo://localhost/`
+- Native UI (`internal/desktopui`) talks to the in-process Chi router through a Go API client (`internal/client`) — no WebView, no sidecar process, no local TCP port; `FYOM_DESKTOP_UI=web` keeps the WebView shell served in-process via the `mygo` protocol scheme
+- Web shell requests stay same-origin at `mygo://localhost/` (web shell only)
 
 **Security**
 - Role removed from localStorage entirely — all admin checks use Pinia store populated server-side
@@ -159,7 +159,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 
 - **Go** 1.27+
 - **Bun** (package manager & script runner; provided by `nix develop`) + **Node.js ≥26** (some build scripts call `node` directly)
-- **MyGo desktop prerequisites** (Linux only): GTK 4 and WebKitGTK 6.0 (`nix develop` provides them)
+- **MyGo desktop prerequisites** (Linux only): GTK 4 (`nix develop` provides it; WebKitGTK 6.0 only for the `FYOM_DESKTOP_UI=web` shell, GStreamer plugins only for native streamed playback)
 - **Task** — `go install github.com/go-task/task/v3/cmd/task@latest`
 - **Nix (Optional but recommended)** — <https://nixos.org> (Use `nix develop` to get into full development environment)
   Nix dev shell covers Linux (amd64/arm64) and Apple Silicon; on Intel Macs install Go/Bun/Node/Task directly (versions as in the macOS CI job).
@@ -187,12 +187,13 @@ task build:backend
 # Build the MyGo desktop binary (same binary; --mode desktop opens the window)
 task build:desktop
 
-# Run it
+# Run it (native UI by default; FYOM_DESKTOP_UI=web for the Vue WebView shell)
 ./dist/fyom --mode desktop
 
-# Dev: embedded frontend, rebuild to refresh
+# Dev: native UI by default (embedded frontend only needed for the web shell)
 # (for frontend HMR use dev:frontend + dev:backend in browser mode)
-task dev:desktop
+task dev:desktop          # native UI
+task dev:desktop:web      # Vue WebView shell
 ```
 **In-page playback requires a secure context.** Open fyom via `http://localhost:27402` or HTTPS. Accessing via a LAN IP over HTTP disables WebCodecs in browsers (every decoder reports missing); use localhost/HTTPS, the desktop app with an external player, or Copy stream URL instead.
 
@@ -437,6 +438,8 @@ fyom/
 │   ├── app/               # Runtime orchestration (serve Run, desktop runtime)
 │   ├── config/            # Server config loading (koanf)
 │   ├── desktop/           # In-process desktop handler + fyom-desktop.json config
+│   ├── client/            # Go API client shared by the native desktop UI
+│   ├── desktopui/         # MyGo native desktop UI (consumer + admin pages)
 │   ├── handler/           # HTTP handlers (Chi)
 │   ├── middleware/        # Auth, CORS, error, permissions
 │   ├── model/             # Data models
@@ -468,7 +471,7 @@ fyom/
 - Catalog media items with metadata from those sidecar files
 - Serve presigned URLs for direct streaming from source (local disk, S3, CDN)
 - Provide a polished Vue 3 web UI for browsing, managing, and playing
-- Provide a MyGo desktop client wrapping the same UI with external player delegation
+- Provide a MyGo desktop app with native UI (default) or the same Vue UI in a WebView shell, with external player delegation
 - User management (JWT auth, RBAC, per-library access control)
 
 ### What fyom DOES NOT do (At least not in early access stage):
