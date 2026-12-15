@@ -107,6 +107,44 @@ func (imp *Importer) parseEpisodeMetadata(ctx context.Context, c *ImportCandidat
 
 // ── Metadata enrichment helpers ──────────────────────────────────────────
 
+// primaryRatingValue picks the headline rating from an NFO ratings
+// list on the canonical 0–10 scale. The entry marked default="true"
+// wins (the first such entry); otherwise the first positive entry.
+// Values are normalized by their declared max (max 10 or unset means
+// as-is) and clamped to [0, 10]. Returns 0 when no usable entry
+// exists. Callers only use it when the top-level <rating> element did
+// not already provide a value.
+func primaryRatingValue(ratings []model.NFORatingValue) float64 {
+	pick := -1
+	for i := range ratings {
+		if ratings[i].Value <= 0 {
+			continue
+		}
+		if ratings[i].Default == "true" {
+			pick = i
+			break
+		}
+		if pick < 0 {
+			pick = i
+		}
+	}
+	if pick < 0 {
+		return 0
+	}
+	r := ratings[pick]
+	v := r.Value
+	if r.Max > 0 && r.Max != 10 {
+		v = r.Value * 10 / r.Max
+	}
+	if v < 0 {
+		return 0
+	}
+	if v > 10 {
+		return 10
+	}
+	return v
+}
+
 // applyMovieNFOFields populates enhanced fields from parsed NFO onto a MediaItem.
 // Aligned with Jellyfin NFO spec for full movie metadata support.
 func applyMovieNFOFields(item *model.MediaItem, nfo *model.NFOMovie) {
@@ -184,13 +222,8 @@ func applyMovieNFOFields(item *model.MediaItem, nfo *model.NFOMovie) {
 	if item.Duration == 0 && nfo.FileInfo.StreamDetails.Video.DurationInSeconds > 0 {
 		item.Duration = nfo.FileInfo.StreamDetails.Video.DurationInSeconds
 	}
-	if item.Rating == 0 && len(nfo.Ratings.Rating) > 0 {
-		for _, r := range nfo.Ratings.Rating {
-			if r.Value > 0 {
-				item.Rating = r.Value
-				break
-			}
-		}
+	if item.Rating == 0 {
+		item.Rating = primaryRatingValue(nfo.Ratings.Rating)
 	}
 	item.Ratings = ratingsToJSON(nfo.Ratings.Rating)
 }
@@ -233,13 +266,8 @@ func applyShowNFOFields(item *model.MediaItem, nfo *model.NFOTVShow) {
 			item.Year = y
 		}
 	}
-	if item.Rating == 0 && len(nfo.Ratings.Rating) > 0 {
-		for _, r := range nfo.Ratings.Rating {
-			if r.Value > 0 {
-				item.Rating = r.Value
-				break
-			}
-		}
+	if item.Rating == 0 {
+		item.Rating = primaryRatingValue(nfo.Ratings.Rating)
 	}
 	item.Ratings = ratingsToJSON(nfo.Ratings.Rating)
 }
@@ -271,13 +299,8 @@ func applyEpisodeNFOFields(item *model.MediaItem, nfoEp *model.NFOEpisode) {
 		item.Overview = nfoEp.Plot
 	}
 
-	if item.Rating == 0 && len(nfoEp.Ratings.Rating) > 0 {
-		for _, r := range nfoEp.Ratings.Rating {
-			if r.Value > 0 {
-				item.Rating = r.Value
-				break
-			}
-		}
+	if item.Rating == 0 {
+		item.Rating = primaryRatingValue(nfoEp.Ratings.Rating)
 	}
 	item.Ratings = ratingsToJSON(nfoEp.Ratings.Rating)
 }
