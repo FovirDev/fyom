@@ -1,0 +1,157 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func writeEnvelope(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"code":    0,
+		"message": "ok",
+		"data":    data,
+	})
+}
+
+func fakeAPI(t *testing.T) http.Handler {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/system/status", func(w http.ResponseWriter, r *http.Request) {
+		writeEnvelope(w, 200, map[string]any{
+			"initialized": true, "allow_registration": false,
+			"default_locale": "en", "supported_locales": []string{"en", "zh", "ja"},
+		})
+	})
+	mux.HandleFunc("/api/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Username != "alice" || body.Password != "secret" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(401)
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 401, "message": "bad creds", "error_code": "unauthorized"})
+			return
+		}
+		writeEnvelope(w, 200, map[string]any{
+			"access_token": "tok-123", "token_type": "Bearer", "expires_in": 86400,
+			"user": map[string]any{"id": "u1", "username": "alice", "role": "user"},
+		})
+	})
+	mux.HandleFunc("/api/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-123" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(401)
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 401, "message": "no", "error_code": "guest_disabled"})
+			return
+		}
+		writeEnvelope(w, 200, map[string]any{"id": "u1", "username": "alice", "role": "admin", "preferred_language": "zh"})
+	})
+	mux.HandleFunc("/api/v1/library", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") != "2" {
+			t.Errorf("page=%q want 2", r.URL.Query().Get("page"))
+		}
+		poster := "/api/v1/media/m1/poster?token=x"
+		writeEnvelope(w, 200, map[string]any{
+			"items": []map[string]any{{
+				"id": "m1", "type": "movie", "title": "Film", "poster_url": poster,
+				"versions": []map[string]any{{"id": "v1", "label": "4K", "is_default": true, "stream_url": "/api/v1/media/v1/stream?token=y"}},
+			}},
+			"total": 42, "page": 2, "page_size": 20, "total_pages": 3,
+		})
+	})
+	mux.HandleFunc("/api/v1/media/m1/poster", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("PNGDATA"))
+	})
+	mux.HandleFunc("/api/v1/media/m1/status", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
+}
+
+func TestLoginStoresTokenAndMeSendsAuth(t *testing.T) {
+	c := NewInProcess(fakeAPI(t))
+	ctx := context.Background()
+
+	if _, err := c.Me(ctx); err == nil {
+		t.Fatal("Me without token should fail")
+	} else {
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Code != "guest_disabled" {
+			t.Fatalf("want guest_disabled APIError, got %v", err)
+		}
+	}
+
+	login, err := c.Login(ctx, "alice", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if login.EffectiveToken() != "tok-123" || c.Token() != "tok-123" {
+		t.Fatalf("token not stored: %q %q", login.EffectiveToken(), c.Token())
+	}
+	me, err := c.Me(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if me.Username != "alice" || !me.IsAdmin() || me.PreferredLanguage != "zh" {
+		t.Fatalf("unexpected me: %+v", me)
+	}
+}
+
+func TestLoginFailureSurfacesErrorCode(t *testing.T) {
+	c := NewInProcess(fakeAPI(t))
+	_, err := c.Login(context.Background(), "alice", "wrong")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || !apiErr.IsUnauthorized() || apiErr.Code != "unauthorized" {
+		t.Fatalf("want unauthorized, got %v", err)
+	}
+	if c.Token() != "" {
+		t.Fatal("token must stay empty on failed login")
+	}
+}
+
+func TestListAndFetchBytes(t *testing.T) {
+	c := NewInProcess(fakeAPI(t))
+	ctx := context.Background()
+	list, err := c.ListMedia(ctx, ListParams{Page: 2, PageSize: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 42 || len(list.Items) != 1 {
+		t.Fatalf("unexpected list: %+v", list)
+	}
+	item := list.Items[0]
+	if item.Poster() == "" || !strings.Contains(item.Stream(), "v1/stream") {
+		t.Fatalf("urls: poster=%q stream=%q", item.Poster(), item.Stream())
+	}
+	data, err := c.FetchBytes(ctx, item.Poster())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "PNGDATA" {
+		t.Fatalf("bytes=%q", data)
+	}
+	if err := c.SetStatus(ctx, "m1", "watched"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRemoteTransport(t *testing.T) {
+	srv := httptest.NewServer(fakeAPI(t))
+	defer srv.Close()
+	c := New(srv.URL)
+	st, err := c.SystemStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Initialized || len(st.SupportedLocales) != 3 {
+		t.Fatalf("unexpected status: %+v", st)
+	}
+}
