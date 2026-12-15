@@ -191,16 +191,19 @@ type ChangePasswordRequest struct {
 // preferred_audio_langs is optional: absent leaves the stored value
 // untouched, while a present value (empty clears) replaces it.
 type UpdatePreferencesRequest struct {
-	PreferredLanguage    string  `json:"preferred_language"`
-	PreferredAudioLangs  *string `json:"preferred_audio_langs"`
-	normalizedAudioLangs string
-	hasAudioLangs        bool
+	PreferredLanguage       string  `json:"preferred_language"`
+	PreferredAudioLangs     *string `json:"preferred_audio_langs"`
+	PreferredSubtitleLangs  *string `json:"preferred_subtitle_langs"`
+	normalizedAudioLangs    string
+	hasAudioLangs           bool
+	normalizedSubtitleLangs string
+	hasSubtitleLangs        bool
 }
 
-// normalizePreferredAudioLangs canonicalizes a comma-separated audio
-// language preference to an ordered, de-duplicated list of primary
-// subtags ("JA, en-US, zh" becomes "ja,en,zh"). At most 8 entries.
-func normalizePreferredAudioLangs(raw string) (string, bool) {
+// normalizeLangList canonicalizes a comma-separated language
+// preference to an ordered, de-duplicated list of primary subtags
+// ("JA, en-US, zh" becomes "ja,en,zh"). At most 8 entries.
+func normalizeLangList(raw string) (string, bool) {
 	out := []string{}
 	seen := map[string]bool{}
 	for _, part := range strings.Split(raw, ",") {
@@ -322,13 +325,23 @@ func (h *AuthHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if req.PreferredAudioLangs != nil {
-		normalized, ok := normalizePreferredAudioLangs(*req.PreferredAudioLangs)
+		normalized, ok := normalizeLangList(*req.PreferredAudioLangs)
 		if !ok {
 			response.ErrorCode(w, http.StatusBadRequest, errors.CodeValidation, "invalid preferred_audio_langs")
 			return
 		}
 		req.normalizedAudioLangs = normalized
 		req.hasAudioLangs = true
+	}
+
+	if req.PreferredSubtitleLangs != nil {
+		normalized, ok := normalizeLangList(*req.PreferredSubtitleLangs)
+		if !ok {
+			response.ErrorCode(w, http.StatusBadRequest, errors.CodeValidation, "invalid preferred_subtitle_langs")
+			return
+		}
+		req.normalizedSubtitleLangs = normalized
+		req.hasSubtitleLangs = true
 	}
 
 	if err := h.userRepo.UpdatePreferredLanguage(r.Context(), userID, req.PreferredLanguage); err != nil {
@@ -338,6 +351,13 @@ func (h *AuthHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) 
 
 	if req.hasAudioLangs {
 		if err := h.userRepo.UpdatePreferredAudioLangs(r.Context(), userID, req.normalizedAudioLangs); err != nil {
+			response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
+			return
+		}
+	}
+
+	if req.hasSubtitleLangs {
+		if err := h.userRepo.UpdatePreferredSubtitleLangs(r.Context(), userID, req.normalizedSubtitleLangs); err != nil {
 			response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
 			return
 		}

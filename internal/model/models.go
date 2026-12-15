@@ -12,10 +12,13 @@ type User struct {
 	// PreferredAudioLangs is a comma-separated ISO code list in
 	// priority order (e.g. "ja,en"); empty means unset.
 	PreferredAudioLangs string `json:"preferred_audio_langs,omitempty" db:"preferred_audio_langs"`
-	OIDCIssuer          string `json:"-" db:"oidc_issuer"`
-	OIDCSubject         string `json:"-" db:"oidc_subject"`
-	CreatedAt           string `json:"created_at" db:"created_at"`
-	UpdatedAt           string `json:"updated_at" db:"updated_at"`
+	// PreferredSubtitleLangs is a comma-separated ISO code list in
+	// priority order (e.g. "zh,en"); empty means unset.
+	PreferredSubtitleLangs string `json:"preferred_subtitle_langs,omitempty" db:"preferred_subtitle_langs"`
+	OIDCIssuer             string `json:"-" db:"oidc_issuer"`
+	OIDCSubject            string `json:"-" db:"oidc_subject"`
+	CreatedAt              string `json:"created_at" db:"created_at"`
+	UpdatedAt              string `json:"updated_at" db:"updated_at"`
 }
 
 // Canonical user roles. RoleGuest is the singleton anonymous-browsing

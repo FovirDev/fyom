@@ -34,7 +34,7 @@ func TestNormalizePreferredAudioLangs(t *testing.T) {
 		{"a,b,c,d,e,f,g,h,i", "", false},
 	}
 	for _, tc := range cases {
-		got, ok := normalizePreferredAudioLangs(tc.in)
+		got, ok := normalizeLangList(tc.in)
 		assert.Equal(t, tc.ok, ok, "input %q", tc.in)
 		assert.Equal(t, tc.want, got, "input %q", tc.in)
 	}
@@ -103,8 +103,9 @@ func TestUpdatePreferencesAudioLangs(t *testing.T) {
 	var updated struct {
 		Data struct {
 			User struct {
-				PreferredLanguage   string `json:"preferred_language"`
-				PreferredAudioLangs string `json:"preferred_audio_langs"`
+				PreferredLanguage      string `json:"preferred_language"`
+				PreferredAudioLangs    string `json:"preferred_audio_langs"`
+				PreferredSubtitleLangs string `json:"preferred_subtitle_langs"`
 			} `json:"user"`
 		} `json:"data"`
 	}
@@ -120,6 +121,20 @@ func TestUpdatePreferencesAudioLangs(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &updated))
 	assert.Equal(t, "ja,en,zh", updated.Data.User.PreferredAudioLangs)
 
+	// Subtitle preferences follow the same contract.
+	status, raw = call(http.MethodPut, "/api/v1/auth/me/preferences", token, map[string]interface{}{
+		"preferred_language": "en", "preferred_subtitle_langs": "ZH, ja",
+	})
+	require.Equal(t, http.StatusOK, status, string(raw))
+	require.NoError(t, json.Unmarshal(raw, &updated))
+	assert.Equal(t, "zh,ja", updated.Data.User.PreferredSubtitleLangs)
+	assert.Equal(t, "ja,en,zh", updated.Data.User.PreferredAudioLangs)
+
+	status, _ = call(http.MethodPut, "/api/v1/auth/me/preferences", token, map[string]interface{}{
+		"preferred_language": "en", "preferred_subtitle_langs": "english",
+	})
+	assert.Equal(t, http.StatusBadRequest, status)
+
 	// Invalid token list is rejected.
 	status, _ = call(http.MethodPut, "/api/v1/auth/me/preferences", token, map[string]interface{}{
 		"preferred_language": "en", "preferred_audio_langs": "english",
@@ -130,4 +145,5 @@ func TestUpdatePreferencesAudioLangs(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, user)
 	assert.Equal(t, "ja,en,zh", user.PreferredAudioLangs)
+	assert.Equal(t, "zh,ja", user.PreferredSubtitleLangs)
 }
