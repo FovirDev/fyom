@@ -21,6 +21,7 @@ type fakeAPI struct {
 	guestEnabled  bool
 	guestOK       bool
 	audioPref     string
+	subtitlePref  string
 	oidcEnabled   bool
 	oidcRedirect  string
 }
@@ -154,9 +155,10 @@ func (f *fakeAPI) ExternalPlay(context.Context, string, string) (*client.Externa
 	return &client.ExternalPlayResult{Launched: true, Player: "mpv"}, nil
 }
 func (f *fakeAPI) ChangePassword(context.Context, string, string) error { return nil }
-func (f *fakeAPI) UpdatePreferences(_ context.Context, lang, audioLangs string) (*client.User, error) {
+func (f *fakeAPI) UpdatePreferences(_ context.Context, lang, audioLangs, subtitleLangs string) (*client.User, error) {
 	f.audioPref = audioLangs
-	return &client.User{ID: "u1", Username: "alice", Role: "user", PreferredLanguage: lang, PreferredAudioLangs: audioLangs}, nil
+	f.subtitlePref = subtitleLangs
+	return &client.User{ID: "u1", Username: "alice", Role: "user", PreferredLanguage: lang, PreferredAudioLangs: audioLangs, PreferredSubtitleLangs: subtitleLangs}, nil
 }
 func (f *fakeAPI) FetchBytes(context.Context, string) ([]byte, error) {
 	return nil, &client.APIError{Status: 404, Message: "no poster in test"}
@@ -508,6 +510,10 @@ func TestProfileAudioLangsSave(t *testing.T) {
 		t.Fatalf("focus audio langs: %v texts=%q", err, tt.Texts())
 	}
 	tt.Type("ja, en")
+	if err := tt.Focus("Preferred subtitle languages"); err != nil {
+		t.Fatalf("focus subtitle langs: %v texts=%q", err, tt.Texts())
+	}
+	tt.Type("zh, ja")
 	clickWithScroll(t, tt, "Save language")
-	waitFor(t, tt, "audio prefs saved", func() bool { return fake.audioPref == "ja, en" })
+	waitFor(t, tt, "track prefs saved", func() bool { return fake.audioPref == "ja, en" && fake.subtitlePref == "zh, ja" })
 }

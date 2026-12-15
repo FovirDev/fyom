@@ -99,6 +99,13 @@ func parseAudioLangPrefs(raw string) []string {
 // audio-language preferences first, then the work's original
 // language, then a default-flagged track, then the UI locale, then
 // the first audio track. ok is false when there are no audio tracks.
+func (a *App) userSubtitlePrefs() []string {
+	if u := a.user.Peek(); u != nil {
+		return parseAudioLangPrefs(u.PreferredSubtitleLangs)
+	}
+	return nil
+}
+
 func (a *App) userAudioPrefs() []string {
 	if u := a.user.Peek(); u != nil {
 		return parseAudioLangPrefs(u.PreferredAudioLangs)
@@ -152,7 +159,7 @@ func pickDefaultAudioID(tracks []mpvplayer.Track, originLang string, userPrefs [
 // the first external track. Returns false when there are no external
 // subtitle tracks (embedded auto-selection is left untouched). The
 // middle result reports whether the pick came from the default flag.
-func pickDefaultSubtitleID(tracks []mpvplayer.Track, files []client.SubtitleFile, locale string) (int64, bool, bool) {
+func pickDefaultSubtitleID(tracks []mpvplayer.Track, files []client.SubtitleFile, userPrefs []string, locale string) (int64, bool, bool) {
 	byPath := make(map[string]client.SubtitleFile, len(files))
 	for _, f := range files {
 		byPath[f.Path] = f
@@ -165,6 +172,17 @@ func pickDefaultSubtitleID(tracks []mpvplayer.Track, files []client.SubtitleFile
 	}
 	if len(externals) == 0 {
 		return 0, false, false
+	}
+	for _, pref := range userPrefs {
+		want := primarySubtag(pref)
+		if want == "" {
+			continue
+		}
+		for _, t := range externals {
+			if primarySubtag(t.Lang) == want || primarySubtag(byPath[t.ExternalFilename].Language) == want {
+				return t.ID, false, true
+			}
+		}
 	}
 	for _, t := range externals {
 		if t.Default || byPath[t.ExternalFilename].Default {
@@ -179,6 +197,46 @@ func pickDefaultSubtitleID(tracks []mpvplayer.Track, files []client.SubtitleFile
 		}
 	}
 	return externals[0].ID, false, true
+}
+
+// pickDefaultEmbeddedSubtitleID chooses among embedded subtitle
+// tracks with the audio-style chain: user preferences, then the
+// default flag, then the UI locale, then the first embedded track.
+func pickDefaultEmbeddedSubtitleID(tracks []mpvplayer.Track, userPrefs []string, locale string) (int64, bool) {
+	embedded := make([]mpvplayer.Track, 0, len(tracks))
+	for _, t := range tracks {
+		if t.Type == mpvplayer.TrackSub && !t.External {
+			embedded = append(embedded, t)
+		}
+	}
+	if len(embedded) == 0 {
+		return 0, false
+	}
+	matchFirst := func(pref string) (int64, bool) {
+		if pref == "" {
+			return 0, false
+		}
+		for _, t := range embedded {
+			if primarySubtag(t.Lang) == pref {
+				return t.ID, true
+			}
+		}
+		return 0, false
+	}
+	for _, pref := range userPrefs {
+		if id, ok := matchFirst(primarySubtag(pref)); ok {
+			return id, true
+		}
+	}
+	for _, t := range embedded {
+		if t.Default {
+			return t.ID, true
+		}
+	}
+	if id, ok := matchFirst(primarySubtag(locale)); ok {
+		return id, true
+	}
+	return embedded[0].ID, true
 }
 
 func trackLabel(t mpvplayer.Track) string {
@@ -486,7 +544,7 @@ func (a *App) playerPage(id string) {
 									}
 								})
 							}
-							a.setupPlayerWatches(p, ctx, playerSig, snapSig, durationSig, tracksSig, seekSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, chromeSig, &idleTicks, onEnded, pb.subtitles, pb.detail.item.Language, a.userAudioPrefs(), a.locale.Peek(), saveProgress, &lastSaved)
+							a.setupPlayerWatches(p, ctx, playerSig, snapSig, durationSig, tracksSig, seekSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, chromeSig, &idleTicks, onEnded, pb.subtitles, a.userSubtitlePrefs(), pb.hasResolve, pb.detail.item.Language, a.userAudioPrefs(), a.locale.Peek(), saveProgress, &lastSaved)
 							poke()
 						}
 						ui.Box().Style(s.Size(s.Fill)).Children(func() {
@@ -507,6 +565,9 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 	}
 	audioLangs, subLangs := preferredLangs(a.locale.Peek())
 	if u := a.user.Peek(); u != nil {
+		if subPrefs := parseAudioLangPrefs(u.PreferredSubtitleLangs); len(subPrefs) != 0 {
+			subLangs = subPrefs
+		}
 		if prefs := parseAudioLangPrefs(u.PreferredAudioLangs); len(prefs) != 0 {
 			audioLangs = prefs
 		} else if origin := primarySubtag(pb.detail.item.Language); origin != "" {
@@ -598,7 +659,7 @@ func nextEpisodeID(currentID string, eps []client.MediaItem) string {
 	return ""
 }
 
-func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, chromeSig *ui.Signal[bool], idleTicks *int, onEnded func(), subs []client.SubtitleFile, originLang string, userPrefs []string, locale string, saveProgress func(int, int, bool), lastSaved *int) {
+func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, chromeSig *ui.Signal[bool], idleTicks *int, onEnded func(), subs []client.SubtitleFile, subPrefs []string, hasResolve bool, originLang string, userPrefs []string, locale string, saveProgress func(int, int, bool), lastSaved *int) {
 	wasEOF := false
 	policyDone := false
 	audioPolicyDone := false
@@ -622,10 +683,20 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 					extCount++
 				}
 			}
-			if chosen, isDef, ok := pickDefaultSubtitleID(snap.Tracks, subs, locale); ok && (isDef || len(subs) == 0 || extCount >= len(subs)) {
-				policyDone = true
-				if snap.SubTrackID != chosen {
-					_ = p.SelectSubtitleTrack(chosen)
+			if extCount != 0 {
+				if chosen, isDef, ok := pickDefaultSubtitleID(snap.Tracks, subs, subPrefs, locale); ok && (isDef || len(subs) == 0 || extCount >= len(subs)) {
+					policyDone = true
+					if snap.SubTrackID != chosen {
+						_ = p.SelectSubtitleTrack(chosen)
+					}
+				}
+			} else if hasResolve && len(subs) == 0 {
+				if chosen, ok := pickDefaultEmbeddedSubtitleID(snap.Tracks, subPrefs, locale); ok {
+					if snap.SubTrackID == chosen {
+						policyDone = true
+					} else {
+						_ = p.SelectSubtitleTrack(chosen)
+					}
 				}
 			}
 		}

@@ -73,7 +73,7 @@ func TestPickDefaultSubtitleID(t *testing.T) {
 	}
 
 	// Default flag (from sidecar parsing) wins over language match.
-	id, _, ok := pickDefaultSubtitleID(tracks, files, "en")
+	id, _, ok := pickDefaultSubtitleID(tracks, files, nil, "en")
 	assert.True(t, ok)
 	assert.Equal(t, int64(3), id)
 
@@ -81,24 +81,90 @@ func TestPickDefaultSubtitleID(t *testing.T) {
 	// external in list order, id 3 via its track lang).
 	files[1].Default = false
 	files[1].Language = "zh"
-	id, _, ok = pickDefaultSubtitleID(tracks, files, "ja")
+	id, _, ok = pickDefaultSubtitleID(tracks, files, nil, "ja")
 	assert.True(t, ok)
 	assert.Equal(t, int64(3), id)
 
 	// No language match: first external wins.
-	id, _, ok = pickDefaultSubtitleID(tracks, files, "ko")
+	id, _, ok = pickDefaultSubtitleID(tracks, files, nil, "ko")
 	assert.True(t, ok)
 	assert.Equal(t, int64(2), id)
 
 	// Track-level Default flag (mpv) also wins.
 	tracks[0].Default = true
 	embeddedOnly := []mpvplayer.Track{tracks[0], tracks[1]}
-	id, _, ok = pickDefaultSubtitleID(embeddedOnly, files, "en")
+	id, _, ok = pickDefaultSubtitleID(embeddedOnly, files, nil, "en")
 	assert.True(t, ok)
 	assert.Equal(t, int64(2), id)
 
 	// No external tracks: no override.
-	_, _, ok = pickDefaultSubtitleID(tracks[:1], nil, "en")
+	_, _, ok = pickDefaultSubtitleID(tracks[:1], nil, nil, "en")
+	assert.False(t, ok)
+}
+
+func TestPickDefaultSubtitleUserPref(t *testing.T) {
+	sub := func(id int64, lang, file string) mpvplayer.Track {
+		return mpvplayer.Track{ID: id, Type: mpvplayer.TrackSub, Lang: lang, External: true, ExternalFilename: file}
+	}
+	tracks := []mpvplayer.Track{
+		sub(2, "zh", "/m/a.zh.srt"),
+		sub(3, "ja", "/m/a.ja.default.ass"),
+		sub(4, "eng", "/m/a.en.srt"),
+	}
+	files := []client.SubtitleFile{
+		{Path: "/m/a.zh.srt", Language: "zh"},
+		{Path: "/m/a.ja.default.ass", Language: "ja", Default: true},
+		{Path: "/m/a.en.srt", Language: "en"},
+	}
+
+	// User preference wins over default flag and locale.
+	id, _, ok := pickDefaultSubtitleID(tracks, files, []string{"en"}, "zh")
+	assert.True(t, ok)
+	assert.Equal(t, int64(4), id)
+
+	// Later preference entries are tried in order.
+	id, _, ok = pickDefaultSubtitleID(tracks, files, []string{"fr", "en"}, "zh")
+	assert.True(t, ok)
+	assert.Equal(t, int64(4), id)
+
+	// No preference match: default flag wins.
+	id, def, ok := pickDefaultSubtitleID(tracks, files, []string{"fr"}, "zh")
+	assert.True(t, ok)
+	assert.True(t, def)
+	assert.Equal(t, int64(3), id)
+}
+
+func TestPickDefaultEmbeddedSubtitleID(t *testing.T) {
+	emb := func(id int64, lang string, def bool) mpvplayer.Track {
+		return mpvplayer.Track{ID: id, Type: mpvplayer.TrackSub, Lang: lang, Default: def}
+	}
+	tracks := []mpvplayer.Track{
+		emb(1, "en", false),
+		emb(2, "ja", true),
+		emb(3, "zh-CN", false),
+		{ID: 9, Type: mpvplayer.TrackSub, Lang: "zh", External: true, ExternalFilename: "/m/a.zh.srt"},
+	}
+
+	// User preference wins over default flag.
+	id, ok := pickDefaultEmbeddedSubtitleID(tracks, []string{"zh"}, "en")
+	assert.True(t, ok)
+	assert.Equal(t, int64(3), id)
+
+	// Default flag wins over locale.
+	id, ok = pickDefaultEmbeddedSubtitleID(tracks, nil, "zh")
+	assert.True(t, ok)
+	assert.Equal(t, int64(2), id)
+
+	noDef := []mpvplayer.Track{emb(1, "en", false), emb(3, "zh-CN", false)}
+	id, ok = pickDefaultEmbeddedSubtitleID(noDef, nil, "zh")
+	assert.True(t, ok)
+	assert.Equal(t, int64(3), id)
+
+	id, ok = pickDefaultEmbeddedSubtitleID(noDef, nil, "fr")
+	assert.True(t, ok)
+	assert.Equal(t, int64(1), id)
+
+	_, ok = pickDefaultEmbeddedSubtitleID(nil, nil, "en")
 	assert.False(t, ok)
 }
 

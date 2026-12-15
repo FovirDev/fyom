@@ -11,6 +11,7 @@ import (
 
 	mpvplayer "github.com/arixbit/mygo-player"
 	"github.com/egoist/mygo/ui"
+	"github.com/fyom/fyom/internal/client"
 )
 
 // TestEmbeddedPlayerPlaysLocalFile exercises the real libmpv-backed
@@ -138,4 +139,85 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	// load, which must auto-advance to the following episode.
 	app.router.Push("/play/ep1")
 	waitFor(t, tt, "autoplay next episode", func() bool { return app.router.Path() == "/play/ep2" })
+}
+
+// TestEmbeddedSubtitleUserPrefFallback verifies that with no external
+// sidecars, the user's PreferredSubtitleLangs selects the matching
+// embedded subtitle track over the muxer-default first track.
+func TestEmbeddedSubtitleUserPrefFallback(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skipf("ffmpeg unavailable: %v", err)
+	}
+	probeOK := atomic.Bool{}
+	var probeErr error
+	done := atomic.Bool{}
+	go func() {
+		defer done.Store(true)
+		p, err := mpvplayer.New()
+		if err != nil {
+			probeErr = err
+			return
+		}
+		_ = p.Close()
+		probeOK.Store(true)
+	}()
+	for i := 0; i != 200 && !done.Load(); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !probeOK.Load() {
+		t.Skipf("libmpv unavailable: %v", probeErr)
+	}
+
+	dir := t.TempDir()
+	enSubs := filepath.Join(dir, "en.srt")
+	zhSubs := filepath.Join(dir, "zh.srt")
+	if err := os.WriteFile(enSubs, []byte("1\n00:00:00,000 --> 00:00:02,000\nHello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(zhSubs, []byte("1\n00:00:00,000 --> 00:00:02,000\n你好\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clip := filepath.Join(dir, "clip.mkv")
+	cmd := exec.Command("ffmpeg", "-y",
+		"-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=10",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+		"-i", enSubs,
+		"-i", zhSubs,
+		"-map", "0:v", "-map", "1:a", "-map", "2:0", "-map", "3:0",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "srt",
+		"-metadata:s:0", "language=eng",
+		"-metadata:s:1", "language=zho",
+		clip)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg clip generation failed: %v\n%s", err, out)
+	}
+
+	app := newTestApp()
+	app.SetPlaybackResolver(fakeResolver{src: clip})
+	tt := ui.NewTester(app.View, 1100, 800)
+	loginAs(t, tt, "alice", "secret")
+	app.user.Set(&client.User{ID: "u1", Username: "alice", Role: "user", PreferredSubtitleLangs: "zh"})
+	app.router.Push("/play/m1")
+	waitForText(t, tt, "0:03")
+	// The collapsed selector shows the selected track label: the zh
+	// embedded track must be selected over the muxer-default en track.
+	waitFor(t, tt, "zh embedded subtitle selected", func() bool {
+		for _, tx := range tt.Texts() {
+			if strings.Contains(tx, "Chinese") {
+				return true
+			}
+		}
+		return false
+	})
+	if err := tt.Click("Subtitle track"); err != nil {
+		t.Fatalf("open subtitle track popup: %v texts=%q", err, tt.Texts())
+	}
+	waitFor(t, tt, "zh embedded subtitle listed", func() bool {
+		for _, tx := range tt.Texts() {
+			if strings.Contains(tx, "Chinese") {
+				return true
+			}
+		}
+		return false
+	})
 }

@@ -65,8 +65,10 @@ func (a *App) profilePage() {
 			}
 			lang := ui.NewSignal(a.locale.Peek())
 			audioLangs := ui.NewSignal("")
+			subtitleLangs := ui.NewSignal("")
 			if user != nil {
 				audioLangs.Set(user.PreferredAudioLangs)
+				subtitleLangs.Set(user.PreferredSubtitleLangs)
 			}
 			langErr := ui.NewSignal("")
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -76,12 +78,17 @@ func (a *App) profilePage() {
 					OnClick(func() {
 						wantLang := lang.Peek()
 						wantAudio := audioLangs.Peek()
+						wantSub := subtitleLangs.Peek()
 						if !validAudioLangList(wantAudio) {
 							langErr.Set(a.T("profile.audioLangsInvalid"))
 							return
 						}
+						if !validAudioLangList(wantSub) {
+							langErr.Set(a.T("profile.subtitleLangsInvalid"))
+							return
+						}
 						a.mutate(func() error {
-							updated, err := a.api.UpdatePreferences(context.Background(), wantLang, wantAudio)
+							updated, err := a.api.UpdatePreferences(context.Background(), wantLang, wantAudio, wantSub)
 							if err == nil && updated != nil {
 								a.pendingUser = updated
 							}
@@ -97,6 +104,9 @@ func (a *App) profilePage() {
 								if a.pendingUser.PreferredAudioLangs != "" {
 									audioLangs.Set(a.pendingUser.PreferredAudioLangs)
 								}
+								if a.pendingUser.PreferredSubtitleLangs != "" {
+									subtitleLangs.Set(a.pendingUser.PreferredSubtitleLangs)
+								}
 							}
 							a.locale.Set(wantLang)
 							a.toast(a.T("common.saved"))
@@ -107,6 +117,8 @@ func (a *App) profilePage() {
 			if user != nil && !user.IsGuest() {
 				ui.TextInput(audioLangs).Placeholder("ja, en").Label("Preferred audio languages")
 				ui.Text(func() string { return a.T("profile.audioLangsHint") }).Style(smallMuted)
+				ui.TextInput(subtitleLangs).Placeholder("zh, en").Label("Preferred subtitle languages")
+				ui.Text(func() string { return a.T("profile.subtitleLangsHint") }).Style(smallMuted)
 			}
 			if user != nil && !user.IsGuest() {
 				a.passwordSection()
