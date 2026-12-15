@@ -146,16 +146,20 @@ func (a *App) detailBody(b *detailBundle) {
 			})
 		}
 		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			ui.PrimaryButton(func() string {
+			ui.PrimaryButton(func() string { return a.T("player.play") }).Label("Play").
+				OnClick(func() {
+					target := item.ID
+					if v := versionID.Peek(); v != "" {
+						target = v
+					}
+					a.router.Push("/play/" + target)
+				})
+			ui.Button(func() string {
 				if playBusy.Get() {
 					return a.T("detail.playing")
 				}
 				return a.T("detail.playExternal")
-			}).Disabled(playBusy.Get).OnClick(playExternal)
-			if a.resolver != nil || isAbsoluteURL(item.Stream()) {
-				ui.Button(func() string { return a.T("detail.playNative") }).Label("Play here").
-					OnClick(func() { a.router.Push("/play/" + item.ID) })
-			}
+			}).Label("Play with external player").Disabled(playBusy.Get).OnClick(playExternal)
 			if !isGuest && item.Type != "show" {
 				ui.Button(func() string { return a.T("detail.markPlayed") }).Label("Mark played").
 					OnClick(func() {

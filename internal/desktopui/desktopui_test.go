@@ -240,12 +240,17 @@ func (f *fakeAPI) AdminSetPermissionsBatch(context.Context, []client.PermissionU
 }
 
 type fakeResolver struct {
-	src string
-	err error
+	src  string
+	err  error
+	subs []client.SubtitleFile
 }
 
 func (f fakeResolver) ResolvePlaybackSource(context.Context, string) (string, error) {
 	return f.src, f.err
+}
+
+func (f fakeResolver) ResolveSubtitleFiles(context.Context, string) ([]client.SubtitleFile, error) {
+	return f.subs, nil
 }
 
 func TestPlayerEmbeddedUnavailableFallsBackToExternal(t *testing.T) {
@@ -320,6 +325,12 @@ func TestLoginFlowShowsDashboardAndDetail(t *testing.T) {
 	}
 	waitForText(t, tt, "A film about things.")
 	waitForText(t, tt, "Play with external player")
+	if err := tt.Click("Play"); err != nil {
+		t.Fatalf("click primary Play: %v texts=%q", err, tt.Texts())
+	}
+	// No resolver in this test harness: the embedded player is
+	// unavailable and its page falls back to the external player.
+	waitForText(t, tt, "Open external player")
 }
 
 func loginAs(t *testing.T, tt *ui.Tester, username, password string) {

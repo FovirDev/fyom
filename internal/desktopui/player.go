@@ -2,7 +2,6 @@ package desktopui
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -19,9 +18,11 @@ import (
 // source (absolute local path or presigned URL). embedded is false
 // when only the external player can play the item.
 type playerBundle struct {
-	detail   *detailBundle
-	source   string
-	embedded bool
+	detail     *detailBundle
+	source     string
+	subtitles  []client.SubtitleFile
+	hasResolve bool
+	embedded   bool
 }
 
 func (a *App) fetchPlayerBundle(ctx context.Context, id string) (*playerBundle, error) {
@@ -31,6 +32,10 @@ func (a *App) fetchPlayerBundle(ctx context.Context, id string) (*playerBundle, 
 	}
 	pb := &playerBundle{detail: b}
 	if a.resolver != nil {
+		pb.hasResolve = true
+		if subs, serr := a.resolver.ResolveSubtitleFiles(ctx, id); serr == nil {
+			pb.subtitles = subs
+		}
 		if src, rerr := a.resolver.ResolvePlaybackSource(ctx, id); rerr == nil && src != "" {
 			pb.source = src
 			pb.embedded = true
@@ -62,17 +67,52 @@ func seekDiffers(a, b float64) bool {
 	return true
 }
 
-func trackLabel(t mpvplayer.Track) string {
-	parts := []string{}
-	for _, part := range []string{t.Title, t.Lang, t.Codec} {
-		if strings.TrimSpace(part) != "" {
-			parts = append(parts, part)
+func primarySubtag(tag string) string {
+	primary, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(tag)), "-")
+	return primary
+}
+
+// pickDefaultSubtitleID mirrors the web player's policy
+// (pickDefaultExternalSubtitle): external sidecars outrank embedded
+// tracks; priority is the default flag, then UI-language match, then
+// the first external track. Returns false when there are no external
+// subtitle tracks (embedded auto-selection is left untouched). The
+// middle result reports whether the pick came from the default flag.
+func pickDefaultSubtitleID(tracks []mpvplayer.Track, files []client.SubtitleFile, locale string) (int64, bool, bool) {
+	byPath := make(map[string]client.SubtitleFile, len(files))
+	for _, f := range files {
+		byPath[f.Path] = f
+	}
+	externals := make([]mpvplayer.Track, 0, len(tracks))
+	for _, t := range tracks {
+		if t.Type == mpvplayer.TrackSub && t.External {
+			externals = append(externals, t)
 		}
 	}
-	if len(parts) == 0 {
-		return fmt.Sprintf("Track %d", t.ID)
+	if len(externals) == 0 {
+		return 0, false, false
 	}
-	return strings.Join(parts, " · ")
+	for _, t := range externals {
+		if t.Default || byPath[t.ExternalFilename].Default {
+			return t.ID, true, true
+		}
+	}
+	if pref := primarySubtag(locale); pref != "" {
+		for _, t := range externals {
+			if primarySubtag(t.Lang) == pref || primarySubtag(byPath[t.ExternalFilename].Language) == pref {
+				return t.ID, false, true
+			}
+		}
+	}
+	return externals[0].ID, false, true
+}
+
+func trackLabel(t mpvplayer.Track) string {
+	name := t.DisplayName()
+	if !t.External && t.Codec != "" && !strings.Contains(name, t.Codec) {
+		name += " · " + t.Codec
+	}
+	return name
 }
 
 // --- Icons (24x24 stroke SVGs, painted in current text color) ---
@@ -372,7 +412,7 @@ func (a *App) playerPage(id string) {
 									}
 								})
 							}
-							a.setupPlayerWatches(p, ctx, playerSig, snapSig, durationSig, tracksSig, seekSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, chromeSig, &idleTicks, onEnded, saveProgress, &lastSaved)
+							a.setupPlayerWatches(p, ctx, playerSig, snapSig, durationSig, tracksSig, seekSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, chromeSig, &idleTicks, onEnded, pb.subtitles, a.locale.Peek(), saveProgress, &lastSaved)
 							poke()
 						}
 						ui.Box().Style(s.Size(s.Fill)).Children(func() {
@@ -392,16 +432,27 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 		return
 	}
 	audioLangs, subLangs := preferredLangs(a.locale.Peek())
-	p, err := mpvplayer.New(mpvplayer.Options{
+	playerOpts := mpvplayer.Options{
 		PreferredAudioLangs: audioLangs,
 		PreferredSubLangs:   subLangs,
-	})
+	}
+	if pb.hasResolve {
+		// Suppress mpv fuzzy external loading (it pulls in other
+		// episodes' sidecars sharing the filename prefix); the
+		// resolver already picked this episode's files exactly.
+		playerOpts.ExtraOptions = map[string]string{"sub-auto": "no"}
+	}
+	p, err := mpvplayer.New(playerOpts)
 	if err == nil {
 		var startAt time.Duration
 		if pb.detail.prog != nil && pb.detail.prog.Position != 0 {
 			startAt = time.Duration(pb.detail.prog.Position) * time.Second
 		}
-		err = p.Open(pb.source, mpvplayer.OpenOptions{StartTime: startAt})
+		subPaths := make([]string, 0, len(pb.subtitles))
+		for _, sub := range pb.subtitles {
+			subPaths = append(subPaths, sub.Path)
+		}
+		err = p.Open(pb.source, mpvplayer.OpenOptions{StartTime: startAt, Subtitles: subPaths})
 	}
 	if err != nil {
 		if p != nil {
@@ -466,8 +517,9 @@ func nextEpisodeID(currentID string, eps []client.MediaItem) string {
 	return ""
 }
 
-func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, chromeSig *ui.Signal[bool], idleTicks *int, onEnded func(), saveProgress func(int, int, bool), lastSaved *int) {
+func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, chromeSig *ui.Signal[bool], idleTicks *int, onEnded func(), subs []client.SubtitleFile, locale string, saveProgress func(int, int, bool), lastSaved *int) {
 	wasEOF := false
+	policyDone := false
 	var tick func()
 	tick = func() {
 		if playerSig.Peek() != p {
@@ -480,6 +532,20 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 		}
 		if sig := trackSignature(snap.Tracks, snap.Chapters); sig != tracksSig.Peek() {
 			tracksSig.Set(sig)
+		}
+		if !*subManual && !policyDone {
+			extCount := 0
+			for _, t := range snap.Tracks {
+				if t.Type == mpvplayer.TrackSub && t.External {
+					extCount++
+				}
+			}
+			if chosen, isDef, ok := pickDefaultSubtitleID(snap.Tracks, subs, locale); ok && (isDef || len(subs) == 0 || extCount >= len(subs)) {
+				policyDone = true
+				if snap.SubTrackID != chosen {
+					_ = p.SelectSubtitleTrack(chosen)
+				}
+			}
 		}
 		if !*subManual {
 			if snap.SubTrackID != 0 {

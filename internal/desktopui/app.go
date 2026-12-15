@@ -174,6 +174,7 @@ func (a *App) Window() *mygo.Window {
 // item's streamed URL only.
 type PlaybackResolver interface {
 	ResolvePlaybackSource(ctx context.Context, itemID string) (string, error)
+	ResolveSubtitleFiles(ctx context.Context, itemID string) ([]client.SubtitleFile, error)
 }
 
 // SetPlaybackResolver wires the embedded-player source resolver.

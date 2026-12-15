@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -125,7 +126,7 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	tt.Frame()
 	count := 0
 	for _, tx := range tt.Texts() {
-		if tx == "aac" {
+		if strings.Contains(tx, "aac") {
 			count++
 		}
 	}

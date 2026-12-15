@@ -1,9 +1,13 @@
 package desktopui
 
 import (
+	"context"
 	"testing"
 
+	mpvplayer "github.com/arixbit/mygo-player"
 	"github.com/fyom/fyom/internal/client"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func epItem(id string, season, episode int) client.MediaItem {
@@ -39,4 +43,61 @@ func TestNextEpisodeID(t *testing.T) {
 	if eps[0].ID != "s1e2" {
 		t.Errorf("input mutated: first=%q", eps[0].ID)
 	}
+}
+
+func TestFetchPlayerBundleSubtitles(t *testing.T) {
+	app := newTestApp()
+	want := []client.SubtitleFile{{Path: "/media/clip.zh.ass", Language: "zh", Default: true}}
+	app.SetPlaybackResolver(fakeResolver{src: "/media/clip.mkv", subs: want})
+	pb, err := app.fetchPlayerBundle(context.Background(), "m1")
+	require.NoError(t, err)
+	assert.True(t, pb.hasResolve)
+	assert.True(t, pb.embedded)
+	assert.Equal(t, want, pb.subtitles)
+}
+
+func TestPickDefaultSubtitleID(t *testing.T) {
+	sub := func(id int64, lang, file string, ext bool) mpvplayer.Track {
+		return mpvplayer.Track{ID: id, Type: mpvplayer.TrackSub, Lang: lang, External: ext, ExternalFilename: file}
+	}
+	tracks := []mpvplayer.Track{
+		{ID: 1, Type: mpvplayer.TrackSub, Lang: "eng", Title: "English"},
+		sub(2, "zh", "/m/ep.zh.srt", true),
+		sub(3, "ja", "/m/ep.ja.zh.default.ass", true),
+		sub(4, "ja", "/m/ep.ja.ass", true),
+	}
+	files := []client.SubtitleFile{
+		{Path: "/m/ep.zh.srt", Language: "zh"},
+		{Path: "/m/ep.ja.zh.default.ass", Language: "zh", Default: true},
+		{Path: "/m/ep.ja.ass", Language: "ja"},
+	}
+
+	// Default flag (from sidecar parsing) wins over language match.
+	id, _, ok := pickDefaultSubtitleID(tracks, files, "en")
+	assert.True(t, ok)
+	assert.Equal(t, int64(3), id)
+
+	// Without any default flag, UI language match wins (first ja
+	// external in list order, id 3 via its track lang).
+	files[1].Default = false
+	files[1].Language = "zh"
+	id, _, ok = pickDefaultSubtitleID(tracks, files, "ja")
+	assert.True(t, ok)
+	assert.Equal(t, int64(3), id)
+
+	// No language match: first external wins.
+	id, _, ok = pickDefaultSubtitleID(tracks, files, "ko")
+	assert.True(t, ok)
+	assert.Equal(t, int64(2), id)
+
+	// Track-level Default flag (mpv) also wins.
+	tracks[0].Default = true
+	embeddedOnly := []mpvplayer.Track{tracks[0], tracks[1]}
+	id, _, ok = pickDefaultSubtitleID(embeddedOnly, files, "en")
+	assert.True(t, ok)
+	assert.Equal(t, int64(2), id)
+
+	// No external tracks: no override.
+	_, _, ok = pickDefaultSubtitleID(tracks[:1], nil, "en")
+	assert.False(t, ok)
 }
