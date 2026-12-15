@@ -151,6 +151,10 @@ export const useUserStore = defineStore('user', () => {
     parseAudioLangPrefs(user.value?.preferred_audio_langs)
   );
 
+  const preferredSubtitleLangs = computed(() =>
+    parseAudioLangPrefs(user.value?.preferred_subtitle_langs)
+  );
+
   async function updatePreferredAudioLangs(raw: string): Promise<void> {
     if (!user.value) {
       throw new Error('Cannot update preferences: no authenticated user.');
@@ -158,6 +162,17 @@ export const useUserStore = defineStore('user', () => {
     const updatedUser = await updatePreferences({
       preferred_language: user.value.preferred_language ?? '',
       preferred_audio_langs: raw,
+    });
+    user.value = updatedUser;
+  }
+
+  async function updatePreferredSubtitleLangs(raw: string): Promise<void> {
+    if (!user.value) {
+      throw new Error('Cannot update preferences: no authenticated user.');
+    }
+    const updatedUser = await updatePreferences({
+      preferred_language: user.value.preferred_language ?? '',
+      preferred_subtitle_langs: raw,
     });
     user.value = updatedUser;
   }
@@ -484,6 +499,8 @@ export const useUserStore = defineStore('user', () => {
     updatePreferredLanguage,
     preferredAudioLangs,
     updatePreferredAudioLangs,
+    preferredSubtitleLangs,
+    updatePreferredSubtitleLangs,
     logout,
   };
 });

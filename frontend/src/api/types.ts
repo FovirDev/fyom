@@ -14,6 +14,7 @@ export interface User {
   role: string;
   preferred_language: string;
   preferred_audio_langs?: string;
+  preferred_subtitle_langs?: string;
 }
 
 export interface LoginData {
@@ -34,4 +35,5 @@ export interface SystemStatusData {
 export interface UpdatePreferencesPayload {
   preferred_language: string;
   preferred_audio_langs?: string;
+  preferred_subtitle_langs?: string;
 }

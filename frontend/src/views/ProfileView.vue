@@ -108,6 +108,33 @@
         </span>
       </div>
 
+      <div v-if="userStore.user && !userStore.isGuest" class="pref-row">
+        <div>
+          <span class="pref-label">{{ $t('profile.preferredSubtitleLangs') }}</span>
+          <p class="hint">
+            {{ $t('profile.preferredSubtitleLangsHint') }}
+          </p>
+        </div>
+
+        <span class="audio-langs-control">
+          <input
+            v-model="subtitleLangsInput"
+            class="input audio-langs-input"
+            placeholder="zh, en"
+            :disabled="prefSaving"
+            @keyup.enter="saveSubtitleLangs"
+          />
+          <button
+            type="button"
+            class="secondary-btn"
+            :disabled="prefSaving"
+            @click="saveSubtitleLangs"
+          >
+            {{ $t('common.save') }}
+          </button>
+        </span>
+      </div>
+
       <p v-if="prefMessage" class="msg">
         {{ prefMessage }}
       </p>
@@ -294,6 +321,7 @@ const showConfirmPassword = ref(false);
 const prefSaving = ref(false);
 const prefMessage = ref('');
 const audioLangsInput = ref('');
+const subtitleLangsInput = ref('');
 const seasonsExpanded = ref(true);
 
 const loggingOut = ref(false);
@@ -365,8 +393,30 @@ async function saveAudioLangs(): Promise<void> {
   }
 }
 
+async function saveSubtitleLangs(): Promise<void> {
+  if (!isValidAudioLangList(subtitleLangsInput.value)) {
+    prefMessage.value = t('profile.subtitleLangsInvalid');
+    return;
+  }
+
+  prefSaving.value = true;
+  prefMessage.value = '';
+
+  try {
+    await userStore.updatePreferredSubtitleLangs(subtitleLangsInput.value);
+    prefMessage.value = t('profile.preferenceSaved');
+  } catch {
+    prefMessage.value = t('profile.preferenceSaveFailed');
+  } finally {
+    prefSaving.value = false;
+  }
+}
+
 function syncAudioLangsInput(): void {
   audioLangsInput.value = parseAudioLangPrefs(userStore.user?.preferred_audio_langs).join(', ');
+  subtitleLangsInput.value = parseAudioLangPrefs(userStore.user?.preferred_subtitle_langs).join(
+    ', '
+  );
 }
 
 async function loadProfile(): Promise<void> {

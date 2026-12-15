@@ -489,7 +489,10 @@ import {
 import type { ExternalSubtitle, MediaItem } from '@/api/library';
 import { findAdjacentEpisodes } from '@/lib/episodeNavigation';
 import { absoluteResourceUrl, resolveResourceUrl } from '@/lib/runtime/resource';
-import { pickDefaultExternalSubtitle } from '@/lib/player/externalSubtitle';
+import {
+  pickDefaultEmbeddedSubtitle,
+  pickDefaultExternalSubtitle,
+} from '@/lib/player/externalSubtitle';
 import { pickDefaultAudioTrack } from '@/lib/player/audioTrack';
 import {
   probePlaybackCapability,
@@ -558,7 +561,9 @@ const nextEpisode = computed(() => adjacentEpisodes.value.next);
 const showEpisodeNav = computed(() => Boolean(prevEpisode.value || nextEpisode.value));
 let switchingEpisode = false;
 const brightness = ref(1);
-const gestureIndicator = ref<{ kind: 'brightness' | 'volume' | 'speed'; text: string } | null>(null);
+const gestureIndicator = ref<{ kind: 'brightness' | 'volume' | 'speed'; text: string } | null>(
+  null
+);
 let gestureStart: {
   id: number;
   x: number;
@@ -975,7 +980,11 @@ function onCanvasPointerMove(event: PointerEvent): void {
     suppressNextClick = true;
   }
   if (gestureMode === 'left') {
-    brightness.value = brightnessForDrag(gestureStart.startBrightness, gestureStart.y, event.clientY);
+    brightness.value = brightnessForDrag(
+      gestureStart.startBrightness,
+      gestureStart.y,
+      event.clientY
+    );
     showGestureIndicator('brightness', `${Math.round(brightness.value * 100)}%`);
   } else if (gestureMode === 'right') {
     applyVolume(volumeForDrag(gestureStart.startVolume, gestureStart.y, event.clientY));
@@ -1243,21 +1252,40 @@ async function loadExternalSubtitles(player: LiberikaPlayer): Promise<void> {
   } catch (err) {
     console.warn('[player] failed to list external subtitles:', err);
     externalSubtitles.value = [];
-    return;
   }
   // External sidecars always outrank embedded tracks: apply the picked
   // external subtitle even though liberika preselects the first embedded
   // ASS track on open. A failure here leaves that preselection untouched.
-  const defaultSub = pickDefaultExternalSubtitle(externalSubtitles.value, locale.value);
+  const defaultSub = pickDefaultExternalSubtitle(
+    externalSubtitles.value,
+    locale.value,
+    userStore.preferredSubtitleLangs
+  );
   if (defaultSub) {
     try {
       await applyExternalSubtitle(player, defaultSub.index);
     } catch (err) {
       console.warn('[player] failed to apply default external subtitle:', err);
     }
+    return;
+  }
+  // No external sidecar chosen: fall back to the embedded default pick
+  // (user preference, default flag, locale, first ASS/SSA track).
+  const embedded = pickDefaultEmbeddedSubtitle(subtitleTracks.value, {
+    preferredSubtitleLangs: userStore.preferredSubtitleLangs,
+    locale: locale.value,
+  });
+  if (embedded) {
+    if (embedded.id !== mediaInfo.value?.subtitleTrack) {
+      try {
+        await player.selectSubtitle(embedded.id);
+        mediaInfo.value = player.info;
+      } catch (err) {
+        console.warn('[player] failed to apply default embedded subtitle:', err);
+      }
+    }
   }
 }
-
 function reportControlFailure(err: unknown): void {
   console.warn('[player] control action failed:', err);
   statusMessage.value = t('player.controlFailed');

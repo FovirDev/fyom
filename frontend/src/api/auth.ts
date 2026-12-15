@@ -208,6 +208,9 @@ export async function updatePreferences(payload: UpdatePreferencesPayload): Prom
       ...(payload.preferred_audio_langs !== undefined
         ? { preferred_audio_langs: payload.preferred_audio_langs }
         : {}),
+      ...(payload.preferred_subtitle_langs !== undefined
+        ? { preferred_subtitle_langs: payload.preferred_subtitle_langs }
+        : {}),
     },
     {
       authFailureMode: 'soft',
