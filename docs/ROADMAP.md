@@ -1679,5 +1679,5 @@ More info about this Phase:
 
 - [x] Integrate `arixbit/mygo-player` (libmpv, pinned v0.9.0, targets MyGo v1.0.0-beta.13) as the desktop player, replacing the `ui.Video` streamed-playback path; libmpv loads at runtime via `MYGO_NATIVE_MPV`, `mygo install`, exe-dir/plugin discovery, or the system library
 - [x] Subtitle and audio-track selection for native playback (libmpv track APIs via the integration)
-- [ ] Bundle libmpv into packaged builds (the deb declares the system `libmpv2` package; dmg/zip/Windows bundling next to the executable via plugin discovery is still open)
+- [x] Bundle libmpv into packaged builds — packaging tasks download the pinned `fyom-org/fork-mpv` self-contained runtime tarball (sha256-verified via `scripts/setup_runtime_libs.sh` + `scripts/runtime_libs_release_config.env`) and place libmpv with its full dependency closure next to the executable (Linux tarball/deb via `/usr/lib/fyom-desktop` + launcher, macOS `Contents/Resources`, Windows exe dir); `task desktop:mpv-lib` provisions `.mygo/native` for local runs. Remaining: codesign the bundled dylibs when macOS signing is introduced
 - [ ] MKV/HEVC parity verification for the embedded player on macOS (the old `ui.Video`/AVFoundation MKV gap no longer applies to the desktop embedded path, but macOS playback is unverified in fyom CI)

@@ -159,7 +159,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 
 - **Go** 1.27+
 - **Bun** (package manager & script runner; provided by `nix develop`) + **Node.js ≥26** (some build scripts call `node` directly)
-- **MyGo desktop prerequisites** (Linux only): GTK 4 (`nix develop` provides it; WebKitGTK 6.0 only for the `FYOM_DESKTOP_UI=web` shell; libmpv for the embedded player via system library, `mygo install github.com/arixbit/mygo-player`, or `MYGO_NATIVE_MPV` — otherwise playback falls back to the external player)
+- **MyGo desktop prerequisites** (Linux only): GTK 4 (`nix develop` provides it; WebKitGTK 6.0 only for the `FYOM_DESKTOP_UI=web` shell; packaged desktop builds bundle a self-contained libmpv runtime, and for source runs `task desktop:mpv-lib` downloads the pinned bundle into `.mygo/native` — otherwise playback falls back to the external player)
 - **Task** — `go install github.com/go-task/task/v3/cmd/task@latest`
 - **Nix (Optional but recommended)** — <https://nixos.org> (Use `nix develop` to get into full development environment)
   Nix dev shell covers Linux (amd64/arm64) and Apple Silicon; on Intel Macs install Go/Bun/Node/Task directly (versions as in the macOS CI job).
