@@ -38,7 +38,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 **Two modes, one binary:**
 
 - **Server/Headless** — `./dist/fyom` (default `--mode serve`), browser opens `http://your-server:27402`, done.
-- **Desktop** — MyGo shell wraps the same UI in a native window; in-page Liberika playback where the WebView supports it, otherwise external-player launch (desktop only).
+- **Desktop** — MyGo native UI in a native window by default (no WebView); set `FYOM_DESKTOP_UI=web` for the Vue-in-WebView shell with in-page Liberika playback where the WebView supports it, otherwise external-player launch (desktop only).
 
 ---
 
@@ -69,7 +69,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 | Backend | Go | Single binary, fast, great stdlib |
 | HTTP | Chi | Lightweight, composable, stdlib-compatible |
 | Frontend | Vue   + Vite | Reactive, great DX, trivially embeddable |
-| Desktop | MyGo   | Pure Go (no cgo), system webview, native window/tray lifecycle |
+| Desktop | MyGo   | Pure Go (no cgo), native UI by default (Vue system-webview shell via `FYOM_DESKTOP_UI=web`), window/tray lifecycle |
 | Database | SQLite (modernc) | Zero-config, file-based, no CGO dependency |
 | Auth | JWT | Stateless, user re-checked against DB, works in both modes |
 | Build | Taskfile | Easy to use, one `task` to rule them all |

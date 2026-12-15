@@ -53,7 +53,7 @@ There is **no** `serve` subcommand, no `--config` flag, and no
 | Mode | Command | Behavior |
 |------|---------|----------|
 | Server (default) | `./dist/fyom [--mode serve]` | Chi router + embedded SPA on `server.host:server.port` (`0.0.0.0:27402` by default); library auto-refresh scheduler; graceful shutdown on SIGINT/SIGTERM |
-| Desktop | `./dist/fyom --mode desktop` | MyGo window (1280×800, close-to-tray, tray Show/Quit); `internal/desktop.NewHandler` routes `/api/v1/*` to the in-process Chi router and everything else to embedded assets; playback runs in-page via Liberika with a user-operated external-player fallback (desktop only) |
+| Desktop | `./dist/fyom --mode desktop` | MyGo native-UI window by default (1280×800, close-to-tray, tray Show/Quit; `internal/desktopui`, consumer and admin pages, talking to the same in-process Chi router through `internal/client`; playback via external player or native `ui.Video` for streamed sources). `FYOM_DESKTOP_UI=web` selects the Vue-in-WebView shell instead: `internal/desktop.NewHandler` routes `/api/v1/*` to the in-process Chi router and everything else to embedded assets; playback runs in-page via Liberika with a user-operated external-player fallback (desktop only) |
 | Repair (one-shot) | `./dist/fyom --mode repair [--apply] [--library-id ID] [--db-path …]` | Legacy-corruption repair/backfill (`internal/service.RepairService`), **dry-run by default**; `--apply` writes fixes (path normalization, double-nested path correction verified against the filesystem, NFO sidecar backfill, duplicate-show merging with episode repointing and user-state merge, orphan-episode reassignment, title/unique-id refresh from the NFO on disk). Container-like rows are report-only. Same operation via `POST /api/v1/admin/repair`. Idempotent; re-running after apply reports zero fixable items |
 
 `internal/app.RunModeSidecar` / `SidecarRunOptions` remain in
@@ -67,7 +67,7 @@ the CLI cannot select them and desktop mode does not use them.
 | Language       | Go 1.27.3                           | Single binary, fast, great stdlib              |
 | HTTP Framework | Chi v5                              | Lightweight, stdlib-compatible, composable     |
 | Frontend       | Vue 3 + Vite 8 + TypeScript         | Lightweight, great DX, easy to embed           |
-| Desktop Shell  | MyGo v1.0.0-beta.11 (pure Go, no cgo) | System WebView via `mygo://` protocol, window/tray |
+| Desktop Shell  | MyGo v1.0.0-beta.13 (pure Go, no cgo) | Native UI by default (`internal/desktopui`); Vue shell via system WebView + `mygo://` protocol when `FYOM_DESKTOP_UI=web`; window/tray |
 | In-page player | `@fyom-org/liberika-web` (fyom-org fork of liberika) | FFmpeg WASM demux + WebCodecs decode; SoundTouch tempo in the worker keeps pitch at trick-play rates |
 | Database       | SQLite via modernc.org/sqlite       | Zero-config, file-based, no CGO dependency     |
 | Migrations     | Embedded SQL runner (`migrations/`) | `0001`–`0025`, no external tooling required   |
