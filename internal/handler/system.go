@@ -31,6 +31,7 @@ func NewSystemHandler(settingRepo *repository.SystemSettingRepository, authServi
 type StatusResponse struct {
 	Initialized       bool     `json:"initialized"`
 	AllowRegistration bool     `json:"allow_registration"`
+	GuestEnabled      bool     `json:"guest_enabled"`
 	DefaultLocale     string   `json:"default_locale"`
 	SupportedLocales  []string `json:"supported_locales"`
 }
@@ -66,9 +67,17 @@ func (h *SystemHandler) Status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	guestEnabled := false
+	if h.userRepo != nil {
+		if guest, gerr := h.userRepo.GetGuest(r.Context()); gerr == nil && guest != nil {
+			guestEnabled = !guest.Disabled
+		}
+	}
+
 	response.Success(w, StatusResponse{
 		Initialized:       initializedSetting == "true" || userCount > 0,
 		AllowRegistration: allowReg == "true" || userCount == 0,
+		GuestEnabled:      guestEnabled,
 		DefaultLocale:     defaultLocale,
 		SupportedLocales:  locale.SupportedLocales,
 	})
