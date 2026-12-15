@@ -1296,6 +1296,7 @@ errors), `web/src/main.ts`, `web/index.html`, `pkg/response/response.go`,
 - [x] Read-only RBAC: writes rejected via `RequireNotGuest`; library access via `library_permissions`; excluded from user counts and bulk library grants
 - [x] Generic `users.disabled` flag enforced at login and in middleware; admin Settings toggle (`guest_enabled`)
 - [x] Frontend guest session via anonymous `GET /auth/me` probe, navigation resolver + write-UI gating
+- [x] Guest entry on both login pages when enabled: the public system status exposes `guest_enabled`; the Vue login page probes the anonymous session on click, and the native desktop login page re-probes on click (cold start still auto-probes as before)
 
 ### 9.13 Post-Alpha Playback & Detail Polish (2026-12) ✅
 
@@ -1313,6 +1314,17 @@ Work shipped after v26.12.13-alpha-7:
 - [x] **Nix package & NixOS module** — `nix run github:fyom-org/fyom`, flake `packages` built from the working tree, overlay/NixOS module (`services.fyom`) serving the tagged release source, with a hermetic fixed-output bun dependency build for the embedded SPA; documented in README/ARCHITECTURE
 - [x] **Trailer deliberately not handled** — NFO `<trailer>` is parsed but not stored or rendered (provider watch pages, not direct media; see the non-goals list in ARCHITECTURE)
 
+### 9.14 Native Desktop UI (MyGo ui.View)
+
+- [x] **Go API client** (`internal/client`) — same `/api/v1` contract as the Vue frontend (envelope, stable `error_code`, JWT); in-process transport dispatching straight to the Chi handler (no TCP port) plus remote HTTP transport; admin surface included
+- [x] **Consumer pages** (`internal/desktopui`) — login/register (incl. guest entry, see 9.12), dashboard (continue watching + recently added), library (virtualized poster grid, search/filter/sort, load-more pagination), media detail (status, versions, episodes, cast), player, profile; poster/backdrop decoding via a deduplicating downscaled-bitmap cache
+- [x] **Admin pages** — libraries (CRUD with native folder picker, per-library auto-refresh schedule, refresh triggering import with job polling, missing check, cascade delete), media (filters, pagination, episode expansion, delete), missing (scoped bulk delete), permissions matrix (single + batch grant/revoke), providers (structured S3 form with secret-redaction sentinel on edit), system (stats + import jobs), settings (incl. OIDC fields)
+- [x] **Native UI is the desktop default** — `FYOM_DESKTOP_UI=web` (also `0`/`false`/`off`) opts back into the Vue WebView shell; Taskfile `run`/`linux:run`/`dev:desktop` pin the default and `dev:desktop:web` runs the web shell
+- [x] **Playback strategy in the native UI** — local files launch the existing external-player path (resolved filesystem paths never reach the UI layer); streamed (absolute-URL) sources play in `ui.Video` with seek/volume/fullscreen and throttled progress write-back; full Liberika parity (track selection, gestures) is not available in native (see Future Plan 4)
+- [x] **Tests** — headless `ui.NewTester` interaction tests (login, guest entry, admin flow, non-admin route guard), client transport/contract tests, desktop toggle unit test; binaries smoke-verified on a real display
+- [ ] OIDC broker flow in the native UI (system-browser authorization + deeplink exchange-code callback) — today the native login page directs users to the web UI for SSO
+- [ ] Subtitle/audio-track selection for native playback — blocked on an upstream `ui/video` track-selection API; external player and the web shell cover this today
+
 # Production: Scaling & Ecosystem
 
 > **⚠️ Historical snapshots — read before citing.** Production
@@ -1320,9 +1332,12 @@ Work shipped after v26.12.13-alpha-7:
 > time* (Tauri 2 + Go sidecar on `:27403`, then the Wails migration)
 > and are retained for traceability only. They were superseded by
 > **Production Phase 5 (Wails3 → MyGo ✅)**: the current desktop is a
-> single pure-Go binary serving the Chi router in-process via the
-> `mygo://` protocol (`internal/desktop.NewHandler`), with no
-> sidecar, no local TCP port, and no Rust/Wails code in the tree.
+> single pure-Go binary (MyGo v1.0.0-beta.13) showing the MyGo
+> native UI by default (`internal/desktopui` over `internal/client`,
+> in-process; see 9.14), or the Vue shell in a WebView served
+> in-process via the `mygo://` protocol (`internal/desktop.NewHandler`,
+> `FYOM_DESKTOP_UI=web`), with no sidecar, no local TCP port, and no
+> Rust/Wails code in the tree.
 > In particular, the following Phase 1–3 claims no longer describe
 > the code: the `:27403` sidecar and `FYOM_READY` flow as the
 > desktop entry path, repo-local `configs/fyom-desktop.json` as a
@@ -1332,8 +1347,10 @@ Work shipped after v26.12.13-alpha-7:
 > section below conflicts with the code, **the code wins**; the
 > living architecture doc is `docs/ARCHITECTURE.md`.
 > The old external-player launcher (`open_external_player`) is likewise
-> gone; playback is in-page via Liberika by default, with a desktop-only
-> external-player fallback (see 9.10).
+> gone; playback in the web shell is in-page via Liberika with a
+> desktop-only external-player fallback (see 9.10); the native UI
+> plays local files via the external player and streamed sources via
+> `ui.Video` (see 9.14 and Future Plan 4).
 
 ## Production Phase 1: Desktop Shell & Tauri & fyom-desktop config ✅
 
@@ -1593,12 +1610,15 @@ More info about this Phase:
 ## Production Phase 5: Desktop Migration: Wails3 to MyGo ✅
 
 > The desktop shell moved from Wails v3 (`github.com/wailsapp/wails/v3`,
-> alpha) to MyGo (`github.com/egoist/mygo v1.0.0-beta.11`, pure Go, no cgo).
+> alpha) to MyGo (`github.com/egoist/mygo`, currently
+> `v1.0.0-beta.13`, pure Go, no cgo).
 > Same single-binary, single-process shape: the Vue frontend and the Chi
 > API are served in-process — now through MyGo's `mygo` protocol scheme
 > (`mygo.Protocol.Handle("mygo", handler)`) instead of Wails' AssetServer.
 > The existing `internal/desktop.NewHandler` (API + embedded assets + SPA
 > fallback) is reused unchanged; only `cmd/fyom/desktop.go` was rewritten.
+> Since 9.14 the default shell is the native `ui.View` UI and the
+> WebView/`mygo://` path above remains as the `FYOM_DESKTOP_UI=web` opt-out.
 
 - [x] Replace Wails shell with MyGo: window (1280x800), close-to-tray, tray
       Show/Quit menu, quit-time runtime shutdown after `App.Run` returns
@@ -1617,11 +1637,14 @@ More info about this Phase:
       BUILDPLATFORM stages and published by CI, plus per-arch
       tarballs
 
-> Trade-offs: Linux desktop requires GTK 4 and WebKitGTK 6.0 at runtime
-> (the Nix dev shell provides them). Liberika in-page playback was
-> verified infeasible on Linux WebKitGTK (2026-12-11, see 9.10); desktop
-> playback therefore falls back to a user-selected external player
-> (desktop runtime only), while browser playback remains in-page.
+> Trade-offs: Linux desktop requires GTK 4 at runtime (the Nix dev
+> shell provides it); WebKitGTK 6.0 is only needed by the opt-out web
+> shell, and GStreamer plugins only by the native `ui.Video`
+> streamed-playback path. Liberika in-page playback was verified
+> infeasible on Linux WebKitGTK (2026-12-11, see 9.10); the web shell
+> therefore falls back to a user-selected external player (desktop
+> runtime only), the native UI uses the external player for local
+> files, and browser playback remains in-page.
 > Packaging uses the Taskfile packaging tasks above rather than the
 > `mygo` CLI.
 > See [docs/move-wails-to-mygo.md](docs/move-wails-to-mygo.md).
@@ -1651,3 +1674,9 @@ More info about this Phase:
 - [ ] Watch history timeline (per-user activity feed)
 - [ ] Social features (share status, recommend to friends)
 - [ ] Parental controls (content ratings, time-based access)
+
+## Future Plan 4: Native UI Parity Gaps
+
+- [ ] OIDC sign-in inside the native desktop UI (system-browser authorization + deeplink exchange-code callback; today the native login page directs users to the web UI)
+- [ ] Subtitle and audio-track selection for native playback (blocked on the upstream `ui/video` track-selection API; external player and the web shell cover this today)
+- [ ] MKV/HEVC parity matrix for `ui.Video` on macOS (AVFoundation has no MKV support; the external player remains the path there)
