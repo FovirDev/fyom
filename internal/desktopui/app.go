@@ -91,6 +91,7 @@ type App struct {
 	resolver       PlaybackResolver
 
 	oidcWaiting     *ui.Signal[bool]
+	fullscreenSig   *ui.Signal[bool]
 	oidcStart       *client.NativeOIDCStart
 	oidcState       string
 	oidcServer      *http.Server
@@ -111,17 +112,18 @@ func NewApp(api API, store TokenStore) *App {
 		store = &MemoryTokenStore{}
 	}
 	return &App{
-		api:         api,
-		store:       store,
-		router:      ui.NewRouter("/"),
-		images:      newImageCache(),
-		locale:      ui.NewSignal("en"),
-		user:        ui.NewSignal[*client.User](nil),
-		booted:      ui.NewSignal(false),
-		system:      ui.NewSignal[*client.SystemStatus](nil),
-		authMode:    ui.NewSignal("login"),
-		oidc:        ui.NewSignal[*client.OIDCConfig](nil),
-		oidcWaiting: ui.NewSignal(false),
+		api:           api,
+		store:         store,
+		router:        ui.NewRouter("/"),
+		images:        newImageCache(),
+		locale:        ui.NewSignal("en"),
+		user:          ui.NewSignal[*client.User](nil),
+		booted:        ui.NewSignal(false),
+		system:        ui.NewSignal[*client.SystemStatus](nil),
+		authMode:      ui.NewSignal("login"),
+		oidc:          ui.NewSignal[*client.OIDCConfig](nil),
+		oidcWaiting:   ui.NewSignal(false),
+		fullscreenSig: ui.NewSignal(false),
 	}
 }
 
@@ -130,6 +132,33 @@ func (a *App) BindWindow(win *mygo.Window) {
 	a.mu.Lock()
 	a.win = win
 	a.mu.Unlock()
+}
+
+// toggleFullscreen flips the host window fullscreen and mirrors the
+// resulting state into fullscreenSig so the shell can react.
+func (a *App) toggleFullscreen() {
+	win := a.Window()
+	if win == nil {
+		return
+	}
+	desired := !a.fullscreenSig.Peek()
+	win.SetFullScreen(desired)
+	a.fullscreenSig.Set(desired)
+}
+
+// exitFullscreen leaves fullscreen if currently active.
+func (a *App) exitFullscreen() {
+	if !a.fullscreenSig.Peek() {
+		return
+	}
+	if win := a.Window(); win != nil {
+		win.SetFullScreen(false)
+	}
+	a.fullscreenSig.Set(false)
+}
+
+func (a *App) playerFullscreenActive() bool {
+	return a.fullscreenSig.Get() && strings.HasPrefix(a.router.Path(), "/play/")
 }
 
 // Window returns the bound host window, or nil in tests.
@@ -303,17 +332,21 @@ func (a *App) centered(body func()) {
 // shellView is the signed-in layout: sidebar + routed page.
 func (a *App) shellView() {
 	ui.Row().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
-		a.sidebar()
+		ui.Show(func() bool { return !a.playerFullscreenActive() }, func() {
+			a.sidebar()
+		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Toolbar(func() {
-				ui.BackButton(a.router)
-				ui.ForwardButton(a.router)
-				ui.Text(a.router.Title).Style(s.FontWeight(s.Bold))
-				ui.Spacer()
-				if u := a.user.Peek(); u != nil && u.IsAdmin() {
-					ui.Text(func() string { return a.T("nav.admin") }).Style(smallMuted)
-				}
-			}).Label("Navigation")
+			ui.Show(func() bool { return !a.playerFullscreenActive() }, func() {
+				ui.Toolbar(func() {
+					ui.BackButton(a.router)
+					ui.ForwardButton(a.router)
+					ui.Text(a.router.Title).Style(s.FontWeight(s.Bold))
+					ui.Spacer()
+					if u := a.user.Peek(); u != nil && u.IsAdmin() {
+						ui.Text(func() string { return a.T("nav.admin") }).Style(smallMuted)
+					}
+				}).Label("Navigation")
+			})
 			a.router.View(a.page)
 		})
 	})
