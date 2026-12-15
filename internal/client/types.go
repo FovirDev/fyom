@@ -30,7 +30,7 @@ type LoginData struct {
 	User        *User  `json:"user"`
 }
 
-// Token returns the effective bare JWT.
+// EffectiveToken returns the effective bare JWT.
 func (d *LoginData) EffectiveToken() string {
 	if d == nil {
 		return ""
@@ -229,7 +229,7 @@ type ExternalPlayer struct {
 	StartSupported bool   `json:"start_supported"`
 }
 
-// ExternalPlayerInfo returns the display label for a driver.
+// Label returns the display label for a driver.
 func (p ExternalPlayer) Label() string {
 	if p.Name != "" {
 		return p.Name

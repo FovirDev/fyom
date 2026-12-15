@@ -23,7 +23,7 @@ func writeEnvelope(w http.ResponseWriter, status int, data any) {
 func fakeAPI(t *testing.T) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/system/status", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/system/status", func(w http.ResponseWriter, _ *http.Request) {
 		writeEnvelope(w, 200, map[string]any{
 			"initialized": true, "allow_registration": false,
 			"default_locale": "en", "supported_locales": []string{"en", "zh", "ja"},
@@ -67,10 +67,10 @@ func fakeAPI(t *testing.T) http.Handler {
 			"total": 42, "page": 2, "page_size": 20, "total_pages": 3,
 		})
 	})
-	mux.HandleFunc("/api/v1/media/m1/poster", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/media/m1/poster", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("PNGDATA"))
 	})
-	mux.HandleFunc("/api/v1/media/m1/status", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/media/m1/status", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux

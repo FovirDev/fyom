@@ -41,7 +41,7 @@ func fakeAdminAPI(t *testing.T) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("/api/v1/admin/libraries", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/admin/libraries", func(w http.ResponseWriter, _ *http.Request) {
 		writeEnvelope(w, 200, []map[string]any{{
 			"id": "l1", "name": "Movies", "type": "movie", "provider_id": "local",
 			"source_path": "/media/movies", "item_count": 3, "movie_count": 3, "missing_count": 1,

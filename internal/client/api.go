@@ -280,7 +280,7 @@ func (c *Client) FetchBytes(ctx context.Context, rawurl string) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		return nil, &APIError{Status: resp.StatusCode, Message: "fetch failed"}
 	}
