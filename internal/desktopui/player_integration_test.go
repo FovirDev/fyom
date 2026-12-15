@@ -45,12 +45,19 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	if err := os.WriteFile(subs, []byte("1\n00:00:00,000 --> 00:00:02,000\nHello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	meta := filepath.Join(dir, "meta.txt")
+	metaText := ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=3000\ntitle=Main\n"
+	if err := os.WriteFile(meta, []byte(metaText), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	clip := filepath.Join(dir, "clip.mkv")
 	cmd := exec.Command("ffmpeg", "-y",
 		"-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=10",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=3",
 		"-i", subs,
+		"-f", "ffmetadata", "-i", meta,
 		"-map", "0:v", "-map", "1:a", "-map", "2:0",
+		"-map_metadata", "3",
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "srt",
 		clip)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -63,6 +70,7 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	loginAs(t, tt, "alice", "secret")
 	app.router.Push("/play/m1")
 	waitForText(t, tt, "0:03")
+	waitForText(t, tt, "aac")
 	waitForText(t, tt, "Open external player")
 	for i := 0; i != 20; i++ {
 		tt.Frame()
@@ -70,4 +78,63 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	if tt.HasText("Audio off") {
 		t.Fatalf("audio must default to a selected track, not off; texts=%q", tt.Texts())
 	}
+
+	countExact := func(want string) int {
+		n := 0
+		for _, tx := range tt.Texts() {
+			if tx == want {
+				n++
+			}
+		}
+		return n
+	}
+	// The fake progress (30s) lands this 3s clip at EOF, so Space may
+	// restart playback instead of pausing; assert the toggle flips
+	// the play/pause affordance either way.
+	notPlaying := func() bool { return countExact("Play") != 0 || countExact("Replay") != 0 }
+	wasNotPlaying := notPlaying()
+	tt.Key(0, ui.KeySpace)
+	waitFor(t, tt, "Space toggles playback", func() bool { return notPlaying() != wasNotPlaying })
+	wasNotPlaying = notPlaying()
+	time.Sleep(400 * time.Millisecond)
+	tt.Key(0, ui.KeySpace)
+	waitFor(t, tt, "Space toggles back", func() bool { return notPlaying() != wasNotPlaying })
+
+	if err := tt.Click("Chapter"); err != nil {
+		t.Fatalf("open chapter list: %v texts=%q", err, tt.Texts())
+	}
+	if err := tt.Click("Main"); err != nil {
+		t.Fatalf("pick chapter Main: %v texts=%q", err, tt.Texts())
+	}
+	waitForText(t, tt, "Main")
+
+	if err := tt.Click("Speed"); err != nil {
+		t.Fatalf("open speed list: %v texts=%q", err, tt.Texts())
+	}
+	if err := tt.Click("1.50x"); err != nil {
+		t.Fatalf("pick speed 1.50x: %v texts=%q", err, tt.Texts())
+	}
+	waitForText(t, tt, "1.50x")
+
+	// Regression: opening the audio-track popup must survive snapshot
+	// ticks (controls must not be rebuilt under the open popup).
+	if err := tt.Click("Audio track"); err != nil {
+		t.Fatalf("open audio track popup: %v texts=%q", err, tt.Texts())
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	count := 0
+	for _, tx := range tt.Texts() {
+		if tx == "aac" {
+			count++
+		}
+	}
+	if count == 0 {
+		t.Fatalf("audio track popup closed during snapshot ticks (label count=%d); texts=%q", count, tt.Texts())
+	}
+
+	// Auto-next: the fake progress (30s) lands the episode at EOF on
+	// load, which must auto-advance to the following episode.
+	app.router.Push("/play/ep1")
+	waitFor(t, tt, "autoplay next episode", func() bool { return app.router.Path() == "/play/ep2" })
 }

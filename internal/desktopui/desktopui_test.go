@@ -104,6 +104,16 @@ func (f *fakeAPI) ContinueWatching(context.Context) ([]client.MediaItem, error) 
 }
 
 func (f *fakeAPI) MediaDetail(_ context.Context, id string) (*client.MediaItem, error) {
+	if id == "ep1" || id == "ep2" {
+		ep := 1
+		if id == "ep2" {
+			ep = 2
+		}
+		return &client.MediaItem{
+			ID: id, Type: "episode", Title: "Episode " + string(rune('0'+ep)),
+			ParentID: "show1", Season: new(1), Episode: new(ep),
+		}, nil
+	}
 	for _, m := range fakeItems() {
 		if m.ID == id {
 			m.Overview = "A film about things."
@@ -123,10 +133,18 @@ func (f *fakeAPI) ExternalPlayers(context.Context) ([]client.ExternalPlayer, err
 	return []client.ExternalPlayer{{ID: "mpv", Found: true}}, nil
 }
 
-func (f *fakeAPI) Episodes(context.Context, string) ([]client.MediaItem, error) { return nil, nil }
-func (f *fakeAPI) Libraries(context.Context) ([]client.Library, error)          { return nil, nil }
-func (f *fakeAPI) SetStatus(context.Context, string, string) error              { return nil }
-func (f *fakeAPI) SetProgress(context.Context, string, client.Progress) error   { return nil }
+func (f *fakeAPI) Episodes(_ context.Context, showID string) ([]client.MediaItem, error) {
+	if showID != "show1" {
+		return nil, nil
+	}
+	return []client.MediaItem{
+		{ID: "ep1", Type: "episode", Title: "Episode 1", Season: new(1), Episode: new(1)},
+		{ID: "ep2", Type: "episode", Title: "Episode 2", Season: new(1), Episode: new(2)},
+	}, nil
+}
+func (f *fakeAPI) Libraries(context.Context) ([]client.Library, error)        { return nil, nil }
+func (f *fakeAPI) SetStatus(context.Context, string, string) error            { return nil }
+func (f *fakeAPI) SetProgress(context.Context, string, client.Progress) error { return nil }
 func (f *fakeAPI) GetProgress2(context.Context, string) (*client.Progress, error) {
 	return &client.Progress{}, nil
 }
