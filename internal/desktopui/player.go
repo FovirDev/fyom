@@ -90,7 +90,7 @@ func (a *App) playerPage(id string) {
 	seekSig := ui.NewSignal(0.0)
 	volSig := ui.NewSignal(100.0)
 	subSel := ui.NewSignal("-1")
-	audSel := ui.NewSignal("-1")
+	audSel := ui.NewSignal("")
 	ctx := ui.Current()
 	attempted := false
 	watchesDone := false
@@ -226,6 +226,7 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], seekSig, volSig *ui.Signal[float64], subSel, audSel *ui.Signal[string], saveProgress func(int, int, bool), lastSaved *int) {
 	subManual := false
 	audManual := false
+	syncing := false
 	var tick func()
 	tick = func() {
 		if playerSig.Peek() != p {
@@ -234,17 +235,28 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 		snap := p.Snapshot()
 		snapSig.Set(&snap)
 		if !subManual {
+			syncing = true
 			if snap.SubTrackID != 0 {
 				subSel.Set(strconv.FormatInt(snap.SubTrackID, 10))
 			} else {
 				subSel.Set("-1")
 			}
+			syncing = false
 		}
 		if !audManual {
-			if snap.AudioTrackID != 0 {
-				audSel.Set(strconv.FormatInt(snap.AudioTrackID, 10))
-			} else {
-				audSel.Set("-1")
+			target := snap.AudioTrackID
+			if target == 0 {
+				for _, t := range snap.Tracks {
+					if t.Type == mpvplayer.TrackAudio {
+						target = t.ID
+						break
+					}
+				}
+			}
+			if target != 0 {
+				syncing = true
+				audSel.Set(strconv.FormatInt(target, 10))
+				syncing = false
 			}
 		}
 		pos := snap.Position.Seconds()
@@ -268,6 +280,9 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 		_ = p.SetVolume(v)
 	})
 	ui.Watch(subSel.Get, func(v, _ string) {
+		if syncing {
+			return
+		}
 		subManual = true
 		if v == "-1" {
 			_ = p.DisableSubtitleTrack()
@@ -278,11 +293,10 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 		}
 	})
 	ui.Watch(audSel.Get, func(v, _ string) {
-		audManual = true
-		if v == "-1" {
-			_ = p.DisableAudioTrack()
+		if syncing {
 			return
 		}
+		audManual = true
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
 			_ = p.SelectAudioTrack(id)
 		}
@@ -367,15 +381,11 @@ func (a *App) embeddedControls(p *mpvplayer.Player, snap mpvplayer.Snapshot, see
 				}).Label("Subtitle track")
 			}
 			if len(auds) != 0 {
-				options := make([]string, 0, 1+len(auds))
-				options = append(options, "-1")
+				options := make([]string, 0, len(auds))
 				for _, t := range auds {
 					options = append(options, strconv.FormatInt(t.ID, 10))
 				}
 				ui.SelectNamed(audSel, options, func(v string) string {
-					if v == "-1" {
-						return a.T("player.audOff")
-					}
 					for _, t := range auds {
 						if strconv.FormatInt(t.ID, 10) == v {
 							return trackLabel(t)
