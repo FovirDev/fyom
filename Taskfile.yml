@@ -55,7 +55,7 @@ tasks:
   # ================================================
 
   build:
-    desc: "Build MyGo desktop application for current OS (CGO off; honors GOOS/GOARCH env to cross-compile)"
+    desc: "Build MyGo desktop application for current OS (CGO off; honors GOOS/GOARCH env to cross-compile; native UI by default, FYOM_DESKTOP_UI=web for the Vue shell)"
     deps:
       - build:frontend:dist
     cmds:
@@ -68,9 +68,9 @@ tasks:
       - task: dev:backend
 
   run:
-    desc: "Run built desktop binary"
+    desc: "Run built desktop binary (native UI by default; FYOM_DESKTOP_UI=web for the Vue WebView shell)"
     cmds:
-      - ./{{.BIN_DIR}}/{{.APP_NAME}} --mode desktop
+      - FYOM_DESKTOP_UI=${FYOM_DESKTOP_UI:-native} ./{{.BIN_DIR}}/{{.APP_NAME}} --mode desktop
 
   package:
     desc: "Package desktop binary as Linux tar.gz"
@@ -87,11 +87,18 @@ tasks:
       - task: build
 
   dev:desktop:
-    desc: "Run MyGo desktop (embedded frontend; rebuild frontend to refresh, or use dev:frontend+dev:backend for HMR)"
+    desc: "Run MyGo desktop (native UI by default; FYOM_DESKTOP_UI=web for the embedded Vue frontend, or use dev:frontend+dev:backend for HMR)"
     deps:
       - build:frontend:dist
     cmds:
-      - CGO_ENABLED=0 go run -tags desktop "{{.CMD_PATH}}" --mode desktop
+      - FYOM_DESKTOP_UI=${FYOM_DESKTOP_UI:-native} CGO_ENABLED=0 go run -tags desktop "{{.CMD_PATH}}" --mode desktop
+
+  dev:desktop:web:
+    desc: "Run MyGo desktop with the Vue WebView shell (FYOM_DESKTOP_UI=web)"
+    deps:
+      - build:frontend:dist
+    cmds:
+      - FYOM_DESKTOP_UI=web CGO_ENABLED=0 go run -tags desktop "{{.CMD_PATH}}" --mode desktop
 
   linux:build:
     desc: "Build Linux desktop binary"
@@ -99,11 +106,11 @@ tasks:
       - task: build
 
   linux:run:
-    desc: "Run Linux desktop binary"
+    desc: "Run Linux desktop binary (native UI by default; FYOM_DESKTOP_UI=web for the Vue WebView shell)"
     deps:
       - linux:build
     cmds:
-      - ./{{.BIN_DIR}}/{{.APP_NAME}} --mode desktop
+      - FYOM_DESKTOP_UI=${FYOM_DESKTOP_UI:-native} ./{{.BIN_DIR}}/{{.APP_NAME}} --mode desktop
 
   linux:package:
     desc: "Create simple Linux tar.gz package"
