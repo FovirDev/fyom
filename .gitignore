@@ -25,6 +25,9 @@ coverage.out
 .DS_Store
 Thumbs.db
 
+# MyGo fontconfig cache (runtime artifact)
+LOCAL_APPDATA_FONTCONFIG_CACHE/
+
 # Frontend
 node_modules/
 frontend/node_modules/
