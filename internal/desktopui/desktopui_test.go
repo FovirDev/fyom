@@ -2,6 +2,8 @@ package desktopui
 
 import (
 	"context"
+	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -17,6 +19,8 @@ type fakeAPI struct {
 	permSet       *client.PermissionUpdate
 	guestEnabled  bool
 	guestOK       bool
+	oidcEnabled   bool
+	oidcRedirect  string
 }
 
 func (f *fakeAPI) SetToken(t string) { f.token = t }
@@ -37,7 +41,21 @@ func (f *fakeAPI) Me(context.Context) (*client.User, error) {
 }
 
 func (f *fakeAPI) OIDCConfig(context.Context) (*client.OIDCConfig, error) {
-	return &client.OIDCConfig{Enabled: false}, nil
+	return &client.OIDCConfig{Enabled: f.oidcEnabled, DisplayName: "SSO"}, nil
+}
+func (f *fakeAPI) NativeOIDCStart(_ context.Context, redirectURI string) (*client.NativeOIDCStart, error) {
+	f.oidcRedirect = redirectURI
+	return &client.NativeOIDCStart{AuthURL: "https://idp.example/authorize", State: "test-state", ExpiresIn: 300}, nil
+}
+func (f *fakeAPI) NativeOIDCExchange(_ context.Context, code, state string) (*client.LoginData, error) {
+	if code != "abc" || state != "test-state" {
+		return nil, &client.APIError{Status: 401, Code: "unauthorized"}
+	}
+	f.token = "tok-oidc"
+	return &client.LoginData{
+		AccessToken: "tok-oidc", TokenType: "Bearer",
+		User: &client.User{ID: "u1", Username: "alice", Role: "user"},
+	}, nil
 }
 
 func fakeItems() []client.MediaItem {
@@ -368,6 +386,37 @@ func TestAdminGuardBlocksNonAdmin(t *testing.T) {
 	loginAs(t, tt, "alice", "secret")
 	app.router.Push("/admin/settings")
 	waitForText(t, tt, "Administrator privileges are required.")
+}
+
+func TestNativeOIDCLoginFlow(t *testing.T) {
+	fake := &fakeAPI{oidcEnabled: true}
+	app := NewApp(fake, &MemoryTokenStore{})
+	tt := ui.NewTester(app.View, 900, 760)
+	waitForText(t, tt, "Continue with SSO")
+	if err := tt.Click("SSO sign in"); err != nil {
+		t.Fatalf("click SSO: %v texts=%q", err, tt.Texts())
+	}
+	waitForText(t, tt, "Waiting for the browser to finish sign-in…")
+	waitFor(t, tt, "loopback start called", func() bool { return fake.oidcRedirect != "" })
+
+	callback, err := url.Parse(fake.oidcRedirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := callback.Query()
+	q.Set("code", "abc")
+	q.Set("state", "test-state")
+	callback.RawQuery = q.Encode()
+	resp, err := http.Get(callback.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+
+	waitForText(t, tt, "Continue watching")
+	if app.User() == nil || app.User().Username != "alice" {
+		t.Fatalf("expected alice signed in via OIDC, got %+v", app.User())
+	}
 }
 
 func TestGuestBrowseFromLogin(t *testing.T) {

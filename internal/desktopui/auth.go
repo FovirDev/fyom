@@ -104,7 +104,18 @@ func (a *App) loginView() {
 				})
 			}
 			if oidc := a.oidc.Get(); oidc != nil && oidc.Enabled {
-				ui.Text(func() string { return a.T("auth.oidcNote") }).Style(smallMuted)
+				if a.oidcWaiting.Get() {
+					ui.Text(func() string { return a.T("auth.oidcWaiting") }).Style(muted)
+					ui.Button(func() string { return a.T("common.cancel") }).Label("Cancel SSO").
+						OnClick(func() { a.cancelOIDC() })
+				} else {
+					displayName := strings.TrimSpace(oidc.DisplayName)
+					if displayName == "" {
+						displayName = "SSO"
+					}
+					ui.Button(func() string { return a.T("auth.oidcSignInWith", "name", displayName) }).Label("SSO sign in").
+						Disabled(busy.Get).OnClick(func() { a.startOIDC(errText) })
+				}
 			}
 			if sys := a.system.Get(); sys != nil && sys.AllowRegistration {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {

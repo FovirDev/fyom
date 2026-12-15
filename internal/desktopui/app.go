@@ -6,6 +6,7 @@ package desktopui
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"sync"
 
@@ -28,6 +29,9 @@ type API interface {
 	ListMedia(ctx context.Context, p client.ListParams) (*client.MediaList, error)
 	Genres(ctx context.Context, p client.ListParams) ([]string, error)
 	ContinueWatching(ctx context.Context) ([]client.MediaItem, error)
+	ExchangeOIDC(ctx context.Context, code string) (*client.LoginData, error)
+	NativeOIDCStart(ctx context.Context, redirectURI string) (*client.NativeOIDCStart, error)
+	NativeOIDCExchange(ctx context.Context, code, state string) (*client.LoginData, error)
 	MediaDetail(ctx context.Context, id string) (*client.MediaItem, error)
 	Episodes(ctx context.Context, showID string) ([]client.MediaItem, error)
 	Libraries(ctx context.Context) ([]client.Library, error)
@@ -84,12 +88,19 @@ type App struct {
 	pendingJob     *client.ImportJob
 	pendingJobID   string
 	pendingMissing int
-	locale         *ui.Signal[string]
-	user           *ui.Signal[*client.User]
-	booted         *ui.Signal[bool]
-	system         *ui.Signal[*client.SystemStatus]
-	authMode       *ui.Signal[string] // "login" or "register"
-	oidc           *ui.Signal[*client.OIDCConfig]
+
+	oidcWaiting     *ui.Signal[bool]
+	oidcStart       *client.NativeOIDCStart
+	oidcState       string
+	oidcServer      *http.Server
+	oidcCloseOnce   *sync.Once
+	oidcTimeoutStop func()
+	locale          *ui.Signal[string]
+	user            *ui.Signal[*client.User]
+	booted          *ui.Signal[bool]
+	system          *ui.Signal[*client.SystemStatus]
+	authMode        *ui.Signal[string] // "login" or "register"
+	oidc            *ui.Signal[*client.OIDCConfig]
 }
 
 // NewApp builds the native app over an API client and token store
@@ -99,16 +110,17 @@ func NewApp(api API, store TokenStore) *App {
 		store = &MemoryTokenStore{}
 	}
 	return &App{
-		api:      api,
-		store:    store,
-		router:   ui.NewRouter("/"),
-		images:   newImageCache(),
-		locale:   ui.NewSignal("en"),
-		user:     ui.NewSignal[*client.User](nil),
-		booted:   ui.NewSignal(false),
-		system:   ui.NewSignal[*client.SystemStatus](nil),
-		authMode: ui.NewSignal("login"),
-		oidc:     ui.NewSignal[*client.OIDCConfig](nil),
+		api:         api,
+		store:       store,
+		router:      ui.NewRouter("/"),
+		images:      newImageCache(),
+		locale:      ui.NewSignal("en"),
+		user:        ui.NewSignal[*client.User](nil),
+		booted:      ui.NewSignal(false),
+		system:      ui.NewSignal[*client.SystemStatus](nil),
+		authMode:    ui.NewSignal("login"),
+		oidc:        ui.NewSignal[*client.OIDCConfig](nil),
+		oidcWaiting: ui.NewSignal(false),
 	}
 }
 
