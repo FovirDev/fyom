@@ -1,3 +1,5 @@
+github.com/arixbit/mygo-player v0.9.0 h1:TAATBnsorZIV647LxLaK9t3OLCUt1oycidvu6ElNdeQ=
+github.com/arixbit/mygo-player v0.9.0/go.mod h1:klq8HyB1ZhZDJA7YbLeyaLFKiHzoyaP9tLfu5v68so4=
 github.com/aws/aws-sdk-go-v2 v1.49.1 h1:JzGbKNAFBhJKsO0zT6XjHwOGtKpWU2WoQBA9frs/8Qg=
 github.com/aws/aws-sdk-go-v2 v1.49.1/go.mod h1:Lv3znSd2Ifs7tuw9jT40tYvtFTH72fG6nnxdDzf+RZQ=
 github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 h1:ULfQHRKZ397PYQfjD3onMvalTt1LT/gQ10/FaCyg3Es=

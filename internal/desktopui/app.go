@@ -88,6 +88,7 @@ type App struct {
 	pendingJob     *client.ImportJob
 	pendingJobID   string
 	pendingMissing int
+	resolver       PlaybackResolver
 
 	oidcWaiting     *ui.Signal[bool]
 	oidcStart       *client.NativeOIDCStart
@@ -137,6 +138,17 @@ func (a *App) Window() *mygo.Window {
 	defer a.mu.Unlock()
 	return a.win
 }
+
+// PlaybackResolver resolves a media item to a playable source
+// (absolute local path or presigned URL) inside the desktop
+// process. Wired by the desktop shell; nil falls back to the
+// item's streamed URL only.
+type PlaybackResolver interface {
+	ResolvePlaybackSource(ctx context.Context, itemID string) (string, error)
+}
+
+// SetPlaybackResolver wires the embedded-player source resolver.
+func (a *App) SetPlaybackResolver(r PlaybackResolver) { a.resolver = r }
 
 // User returns the current signed-in user (nil when anonymous).
 func (a *App) User() *client.User { return a.user.Peek() }

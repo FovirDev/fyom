@@ -152,7 +152,7 @@ func (a *App) detailBody(b *detailBundle) {
 				}
 				return a.T("detail.playExternal")
 			}).Disabled(playBusy.Get).OnClick(playExternal)
-			if isAbsoluteURL(item.Stream()) {
+			if a.resolver != nil || isAbsoluteURL(item.Stream()) {
 				ui.Button(func() string { return a.T("detail.playNative") }).Label("Play here").
 					OnClick(func() { a.router.Push("/play/" + item.ID) })
 			}

@@ -68,6 +68,7 @@ func nativeUIRequested() bool {
 
 func runNativeDesktop(rt *app.DesktopRuntime) error {
 	nativeApp := desktopui.NewApp(client.NewInProcess(rt.HTTPHandler()), desktopui.NewSecretsTokenStore())
+	nativeApp.SetPlaybackResolver(rt)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "fyom",

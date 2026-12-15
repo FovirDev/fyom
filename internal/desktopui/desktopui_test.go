@@ -2,6 +2,7 @@ package desktopui
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"testing"
@@ -218,6 +219,25 @@ func (f *fakeAPI) AdminSetPermission(_ context.Context, userID, libraryID string
 }
 func (f *fakeAPI) AdminSetPermissionsBatch(context.Context, []client.PermissionUpdate) error {
 	return nil
+}
+
+type fakeResolver struct {
+	src string
+	err error
+}
+
+func (f fakeResolver) ResolvePlaybackSource(context.Context, string) (string, error) {
+	return f.src, f.err
+}
+
+func TestPlayerEmbeddedUnavailableFallsBackToExternal(t *testing.T) {
+	app := newTestApp()
+	app.SetPlaybackResolver(fakeResolver{err: errors.New("boom")})
+	tt := ui.NewTester(app.View, 1000, 760)
+	loginAs(t, tt, "alice", "secret")
+	app.router.Push("/play/m1")
+	waitForText(t, tt, "Open external player")
+	waitForText(t, tt, "The built-in player is unavailable for this item. Open it in your external player instead.")
 }
 
 func waitForText(t *testing.T, tt *ui.Tester, want string) {
