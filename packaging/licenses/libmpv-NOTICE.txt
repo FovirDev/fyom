@@ -1,0 +1,21 @@
+libmpv runtime bundle notice
+============================
+
+This package bundles libmpv and its runtime dependency libraries
+(FFmpeg, libplacebo, libass, and others) from the fyom-org/fork-mpv
+release pinned in scripts/runtime_libs_release_config.env:
+https://github.com/fyom-org/fork-mpv/releases
+
+libmpv (the mpv project) is licensed under the GNU General Public
+License version 2 or later (GPLv2+); see the LICENSE file in the
+fork-mpv repository. The bundled dependency libraries retain their
+respective licenses (LGPL, GPL, BSD, MIT, and public-domain terms as
+applicable per component).
+
+Corresponding source code is available from the fork-mpv repository
+above: every component is built from pinned upstream sources (vcpkg
+ports in the repository), so the exact source used for this bundle
+can be reproduced from the tagged release.
+
+fyom itself is licensed under GPL-3.0-only. The combination of fyom
+with the GPLv2+ libmpv bundle is distributed under GPL-3.0 terms.

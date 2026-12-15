@@ -100,6 +100,11 @@ tasks:
     cmds:
       - FYOM_DESKTOP_UI=web CGO_ENABLED=0 go run -tags desktop "{{.CMD_PATH}}" --mode desktop
 
+  desktop:mpv-lib:
+    desc: "Download the pinned libmpv runtime into .mygo/native for local desktop runs (embedded player without a system libmpv)"
+    cmds:
+      - scripts/setup_runtime_libs.sh --platform "$(go env GOOS)-$(go env GOARCH)" --out ".mygo/native/$(go env GOOS)-$(go env GOARCH)"
+
   linux:build:
     desc: "Build Linux desktop binary"
     cmds:
@@ -151,12 +156,19 @@ tasks:
         rm -rf "$stage" "release/fyom-desktop-${ver}-linux-${arch}.deb"
         mkdir -p "$stage/DEBIAN" \
                  "$stage/usr/bin" \
+                 "$stage/usr/lib/fyom-desktop" \
                  "$stage/usr/share/applications" \
                  "$stage/usr/share/icons/hicolor/512x512/apps" \
                  "$stage/usr/share/doc/fyom"
 
-        cp "{{.BUILD_DIR}}/{{.DESKTOP_BINARY_NAME}}" "$stage/usr/bin/fyom-desktop"
+        cp "{{.BUILD_DIR}}/{{.DESKTOP_BINARY_NAME}}" "$stage/usr/lib/fyom-desktop/fyom-desktop.bin"
+        chmod 755 "$stage/usr/lib/fyom-desktop/fyom-desktop.bin"
+        printf '%s\n' '#!/bin/sh' 'DIR="$(dirname "$0")"' 'ROOT="$(dirname "$DIR")"' 'if [ "${FYOM_BUNDLE_LIBMPV:-1}" != "0" ] && [ -e "$ROOT/lib/fyom-desktop/libmpv.so" ]; then' 'MYGO_NATIVE_MPV="$ROOT/lib/fyom-desktop/libmpv.so"' 'export MYGO_NATIVE_MPV' 'fi' 'exec "$ROOT/lib/fyom-desktop/fyom-desktop.bin" "$@"' > "$stage/usr/bin/fyom-desktop"
         chmod 755 "$stage/usr/bin/fyom-desktop"
+        if [ "${FYOM_BUNDLE_LIBMPV:-1}" != "0" ]; then
+          scripts/setup_runtime_libs.sh --platform "linux-${arch}" --out "$stage/usr/lib/fyom-desktop"
+          cp packaging/licenses/libmpv-NOTICE.txt "$stage/usr/share/doc/fyom/libmpv-NOTICE.txt"
+        fi
         cp packaging/linux/fyom.desktop "$stage/usr/share/applications/fyom.desktop"
         cp build/appicon.png "$stage/usr/share/icons/hicolor/512x512/apps/fyom.png"
         cp README.md "$stage/usr/share/doc/fyom/README.md"
@@ -168,7 +180,7 @@ tasks:
         Priority: optional
         Architecture: $arch
         Maintainer: fyom contributors
-        Depends: libgtk-4-1, libwebkitgtk-6.0-0, libmpv2
+        Depends: libgtk-4-1, libwebkitgtk-6.0-0
         Description: fyom-desktop - For Your Own Media (desktop UI)
          A lightweight, self-hosted media catalog and resource
          dispatcher: no transcoding, no scraping. Launch the
@@ -235,6 +247,12 @@ tasks:
           rm -rf "$(dirname "$iconset")"
         else
           echo "iconutil/sips not found; skipping .icns generation"
+        fi
+
+        if [ "${FYOM_BUNDLE_LIBMPV:-1}" != "0" ]; then
+          echo "Bundling libmpv runtime (macos-${arch}) into Contents/Resources..."
+          scripts/setup_runtime_libs.sh --platform "macos-${arch}" --out "$app/Contents/Resources"
+          cp packaging/licenses/libmpv-NOTICE.txt "$app/Contents/Resources/libmpv-NOTICE.txt"
         fi
 
         # Real ZIP via python/zip/bsdtar fallback (GNU tar -a would
@@ -353,6 +371,13 @@ tasks:
         rm -rf "$stage" "release/$zip_name"
         mkdir -p "$stage"
         cp "$src_bin" "$stage/$out_name"
+        if [ "$variant" = desktop ]; then
+          if [ "${FYOM_BUNDLE_LIBMPV:-1}" != "0" ]; then
+            echo "Bundling libmpv runtime (windows-${arch}) next to the desktop binary..."
+            scripts/setup_runtime_libs.sh --platform "windows-${arch}" --out "$stage"
+            cp packaging/licenses/libmpv-NOTICE.txt "$stage/libmpv-NOTICE.txt"
+          fi
+        fi
         # ZIP via python/zip/bsdtar fallback. The Windows runner's zip
         # writes stored entries and bsdtar defaults to stored too, so
         # a runnable python (probe below skips the python3 Store stub)
@@ -365,11 +390,11 @@ tasks:
           fi
         done
         if [ -n "$pybin" ]; then
-          "$pybin" packaging/scripts/make_zip.py "release/$zip_name" "$out_name" "$stage/$out_name"
+          "$pybin" packaging/scripts/make_zip.py "release/$zip_name" "." "$stage"
         elif command -v zip >/dev/null 2>&1; then
-          (cd "$stage" && zip -q "../$zip_name" "$out_name")
+          (cd "$stage" && zip -qr "../$zip_name" .)
         elif tar --version 2>/dev/null | grep -qi bsdtar; then
-          tar -a --options zip:compression=deflate -cf "release/$zip_name" -C "$stage" "$out_name"
+          tar -a --options zip:compression=deflate -cf "release/$zip_name" -C "$stage" .
         else
           echo "No zip producer found (install zip, python3, or libarchive)"
           exit 1
@@ -714,6 +739,15 @@ tasks:
                    "$stage/share/icons/hicolor/512x512/apps"
           cp packaging/linux/fyom.desktop "$stage/share/applications/"
           cp build/appicon.png "$stage/share/icons/hicolor/512x512/apps/fyom.png"
+          if [ "${FYOM_BUNDLE_LIBMPV:-1}" != "0" ]; then
+            echo "Bundling libmpv runtime (linux-${arch}) next to the desktop binary..."
+            scripts/setup_runtime_libs.sh --platform "linux-${arch}" --out "$stage/.mpv-libs"
+            cp -a "$stage/.mpv-libs"/. "$stage/"
+            rm -rf "$stage/.mpv-libs"
+            cp packaging/licenses/libmpv-NOTICE.txt "$stage/libmpv-NOTICE.txt"
+          else
+            echo "warning: FYOM_BUNDLE_LIBMPV=0 - desktop tarball without bundled libmpv"
+          fi
         fi
 
         tar -czf "release/fyom-${variant}-${ver}-linux-${arch}.tar.gz" -C release "fyom-${variant}-linux-${arch}"
