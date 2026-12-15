@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -74,12 +75,88 @@ func trackLabel(t mpvplayer.Track) string {
 	return strings.Join(parts, " · ")
 }
 
-// playerPage plays media with the embedded mygo-player (libmpv).
-// Local files open by validated absolute path (resolved in-process
-// via PlaybackResolver); streamed sources open by presigned URL.
-// When the embedded player is unavailable (no source, libmpv load
-// or open failure) the page falls back to the external player,
-// which stays one click away in all states.
+// --- Icons (24x24 stroke SVGs, painted in current text color) ---
+// Bodies use ~ as the angle-bracket placeholder; svgIcon expands it.
+
+func svgIcon(body string) *ui.SVG {
+	lt := string(rune(60))
+	gt := string(rune(62))
+	body = strings.ReplaceAll(body, `"/~`, `"/@`)
+	text := strings.ReplaceAll(`~svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"@`+body+`~/svg@`, "~", lt)
+	text = strings.ReplaceAll(text, "@", gt)
+	icon, err := ui.ParseSVG([]byte(text))
+	if err != nil {
+		return nil
+	}
+	return icon
+}
+
+var (
+	iconPlay     = svgIcon(`~path fill="currentColor" stroke="none" d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/~`)
+	iconPause    = svgIcon(`~rect fill="currentColor" stroke="none" x="6" y="4.5" width="4" height="15" rx="1.2"/~` + `~rect fill="currentColor" stroke="none" x="14" y="4.5" width="4" height="15" rx="1.2"/~`)
+	iconReplay   = svgIcon(`~path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/~` + `~path d="M3 3v5h5"/~`)
+	iconBack5    = svgIcon(`~path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/~` + `~path d="M3 3v5h5"/~`)
+	iconFwd5     = svgIcon(`~path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/~` + `~path d="M21 3v5h-5"/~`)
+	iconVolHigh  = svgIcon(`~path fill="currentColor" stroke="none" d="M11 5 6 9H2v6h4l5 4z"/~` + `~path d="M15.5 8.5a5 5 0 0 1 0 7"/~` + `~path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/~`)
+	iconVolLow   = svgIcon(`~path fill="currentColor" stroke="none" d="M11 5 6 9H2v6h4l5 4z"/~` + `~path d="M15.5 8.5a5 5 0 0 1 0 7"/~`)
+	iconVolMuted = svgIcon(`~path fill="currentColor" stroke="none" d="M11 5 6 9H2v6h4l5 4z"/~` + `~path d="m16 9 5 5M21 9l-5 5"/~`)
+	iconFull     = svgIcon(`~path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/~`)
+	iconExternal = svgIcon(`~path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/~` + `~path d="M15 3h6v6"/~` + `~path d="M10 14 21 3"/~`)
+	iconChevronL = svgIcon(`~path d="m15 18-6-6 6-6"/~`)
+)
+
+func pillButton(label string, onClick func()) ui.Element {
+	bg := ui.NewSignal(s.RGBA(255, 255, 255, 0.10))
+	return ui.ButtonBase().Key("pill:"+label).Style(s.Height(36), s.MinWidth(36), s.Radius(10),
+		s.Align(s.Center), s.Justify(s.Center), s.Background(bg.Get), s.TextColor(s.RGB(255, 255, 255))).
+		Label(label).
+		OnHover(func(h bool) {
+			if h {
+				bg.Set(s.RGBA(255, 255, 255, 0.22))
+			} else {
+				bg.Set(s.RGBA(255, 255, 255, 0.10))
+			}
+		}).OnClick(onClick)
+}
+
+func (a *App) iconBtn(icon *ui.SVG, label string, onClick func()) {
+	b := pillButton(label, onClick)
+	if icon != nil {
+		b.Children(func() { ui.Icon(icon).Style(s.FontSize(19)) })
+	} else {
+		b.Children(func() { ui.Text(label).Style(s.FontSize(13)) })
+	}
+}
+
+// seek5Btn renders a rotate-arrow icon with a centered 5 (Vue-style
+// replay_5 / forward_5 affordance).
+func (a *App) seek5Btn(icon *ui.SVG, label string, onClick func()) {
+	b := pillButton(label, onClick)
+	b.Children(func() {
+		ui.Box().Style(s.Width(36), s.Height(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			if icon != nil {
+				ui.Icon(icon).Style(s.FontSize(24))
+			}
+			ui.Text("5").Style(s.FontSize(10), s.FontWeight(s.Bold))
+		})
+	})
+}
+
+func volumeIsHigh(v float64) bool {
+	diff := v - 50
+	return diff == math.Abs(diff) && diff != 0
+}
+
+const hideChromeTicks = 10
+
+// playerPage plays media with the embedded mygo-player (libmpv) in a
+// full-window stage: click video toggles play, chrome (top title bar
+// and bottom control panel) auto-hides after idle, and keyboard
+// shortcuts mirror common player bindings. Local files open by
+// validated absolute path (resolved in-process via
+// PlaybackResolver); streamed sources open by presigned URL. When
+// the embedded player is unavailable the page falls back to the
+// external player, which stays one click away in all states.
 func (a *App) playerPage(id string) {
 	bundle := ui.NewAsync(func() string { return id }, func(ctx context.Context, key string) (*playerBundle, error) {
 		return a.fetchPlayerBundle(ctx, key)
@@ -91,10 +168,25 @@ func (a *App) playerPage(id string) {
 	volSig := ui.NewSignal(100.0)
 	subSel := ui.NewSignal("-1")
 	audSel := ui.NewSignal("")
+	chapterSel := ui.NewSignal("-1")
+	speedSel := ui.NewSignal("1.00")
+	durationSig := ui.NewSignal(0.0)
+	tracksSig := ui.NewSignal("")
+	chromeSig := ui.NewSignal(true)
 	ctx := ui.Current()
 	attempted := false
 	watchesDone := false
+	var nextEps []client.MediaItem
+	subManual := false
+	audManual := false
+	chapterManual := false
+	speedManual := false
 	lastSaved := 0
+	idleTicks := 0
+	poke := func() {
+		chromeSig.Set(true)
+		idleTicks = 0
+	}
 
 	saveProgress := func(pos, dur int, finished bool) {
 		go func() {
@@ -114,6 +206,29 @@ func (a *App) playerPage(id string) {
 			playerSig.Set(nil)
 		}
 	}
+	closeAll := func() {
+		closePlayer()
+		a.exitFullscreen()
+		a.router.Back()
+	}
+	lastToggle := time.Time{}
+	togglePlay := func() {
+		p := playerSig.Peek()
+		if p == nil {
+			return
+		}
+		if time.Since(lastToggle) < 350*time.Millisecond {
+			return
+		}
+		lastToggle = time.Now()
+		snap := p.Snapshot()
+		if snap.Paused || snap.EOF {
+			_ = p.Play()
+		} else {
+			_ = p.Pause()
+		}
+		poke()
+	}
 	external := func() {
 		a.mutate(func() error {
 			_, err := a.api.ExternalPlay(context.Background(), id, "")
@@ -124,65 +239,151 @@ func (a *App) playerPage(id string) {
 			}
 		})
 	}
-	ui.OnCleanup(closePlayer)
+	ui.OnCleanup(func() {
+		closePlayer()
+		a.exitFullscreen()
+	})
 
-	ui.Column().Style(fill, s.Background(s.RGB(0, 0, 0))).Children(func() {
-		ui.Errored(a.errorBox(), func() {
-			ui.Loading(a.loadingBox(), func() {
-				ui.Dynamic(func() {
-					pb := bundle.Get()
-					if pb == nil || pb.detail == nil || pb.detail.item == nil {
-						ui.Text(func() string { return a.T("common.loading") }).Style(s.TextColor(s.RGB(255, 255, 255)))
-						return
-					}
-					p := playerSig.Get()
-					if p == nil && loadErr.Peek() == "" && !attempted {
-						attempted = true
-						ctx.Post(func() {
-							a.openEmbedded(pb, playerSig, snapSig, loadErr, volSig, subSel, audSel)
-						})
-					}
-					if p == nil {
-						errText := loadErr.Get()
-						ui.Column().Style(s.Gap(14), s.Padding(28), s.MaxWidth(560)).Children(func() {
-							ui.Text(pb.detail.item.Title).Style(s.Of(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255))))
-							if errText != "" {
-								ui.Text(errText).Style(smallMuted)
-							}
-							ui.Text(func() string { return a.T("player.localNote") }).Style(s.TextColor(s.RGB(255, 255, 255)))
-							ui.PrimaryButton(func() string { return a.T("player.openExternal") }).Label("Open external player").
-								OnClick(external)
-							ui.Button(func() string { return a.T("player.close") }).Label("Close").
-								OnClick(func() { a.router.Back() })
-						})
-						return
-					}
-					if !watchesDone {
-						watchesDone = true
-						a.setupPlayerWatches(p, ctx, playerSig, snapSig, seekSig, volSig, subSel, audSel, saveProgress, &lastSaved)
-					}
-					ui.Column().Style(s.Gap(10), s.Padding(16), s.Grow(1)).Children(func() {
-						ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-							mpvplayer.View(p).Style(s.Size(s.Fill))
-						})
-						ui.Dynamic(func() {
-							snapVal := mpvplayer.Snapshot{}
-							if sp := snapSig.Get(); sp != nil {
-								snapVal = *sp
-							}
-							a.embeddedControls(p, snapVal, seekSig, volSig, subSel, audSel, external, func() {
-								closePlayer()
-								if win := a.Window(); win != nil && win.IsFullScreen() {
-									win.ToggleFullScreen()
-								}
-								a.router.Back()
+	seekBy := func(d time.Duration) {
+		p := playerSig.Peek()
+		if p == nil {
+			return
+		}
+		next := p.Snapshot().Position + d
+		if next >= 0 {
+			_ = p.Seek(next)
+		}
+		poke()
+	}
+	ui.Shortcut(0, ui.KeySpace, func() {
+		if !ctx.FocusTakesText() {
+			togglePlay()
+		}
+	})
+	ui.Shortcut(0, ui.KeyK, func() {
+		if !ctx.FocusTakesText() {
+			togglePlay()
+		}
+	})
+	ui.Shortcut(0, ui.KeyLeft, func() {
+		if !ctx.FocusTakesText() {
+			seekBy(-5 * time.Second)
+		}
+	})
+	ui.Shortcut(0, ui.KeyRight, func() {
+		if !ctx.FocusTakesText() {
+			seekBy(5 * time.Second)
+		}
+	})
+	ui.Shortcut(0, ui.KeyUp, func() {
+		if !ctx.FocusTakesText() {
+			if p := playerSig.Peek(); p != nil {
+				v := min(p.Snapshot().Volume+5, 100)
+				volSig.Set(v)
+				_ = p.SetVolume(v)
+				poke()
+			}
+		}
+	})
+	ui.Shortcut(0, ui.KeyDown, func() {
+		if !ctx.FocusTakesText() {
+			if p := playerSig.Peek(); p != nil {
+				v := max(p.Snapshot().Volume-5, 0)
+				volSig.Set(v)
+				_ = p.SetVolume(v)
+				poke()
+			}
+		}
+	})
+	ui.Shortcut(0, ui.KeyM, func() {
+		if !ctx.FocusTakesText() {
+			if p := playerSig.Peek(); p != nil {
+				_ = p.SetMuted(!p.Snapshot().Muted)
+				poke()
+			}
+		}
+	})
+	ui.Shortcut(0, ui.KeyF, func() {
+		if !ctx.FocusTakesText() {
+			a.toggleFullscreen()
+			poke()
+		}
+	})
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if a.fullscreenSig.Peek() {
+			a.toggleFullscreen()
+			return
+		}
+		closeAll()
+	})
+
+	ui.Box().Style(fill, s.Background(s.RGB(0, 0, 0))).
+		OnPointerMove(func(_, _ float32) { poke() }).
+		Children(func() {
+			ui.Errored(a.errorBox(), func() {
+				ui.Loading(a.loadingBox(), func() {
+					ui.Dynamic(func() {
+						pb := bundle.Get()
+						if pb == nil || pb.detail == nil || pb.detail.item == nil {
+							ui.Text(func() string { return a.T("common.loading") }).Style(s.TextColor(s.RGB(255, 255, 255)))
+							return
+						}
+						p := playerSig.Get()
+						if p == nil && loadErr.Peek() == "" && !attempted {
+							attempted = true
+							ctx.Post(func() {
+								a.openEmbedded(pb, playerSig, snapSig, loadErr, volSig, subSel, audSel)
 							})
+						}
+						if p == nil {
+							errText := loadErr.Get()
+							ui.Column().Style(s.Gap(14), s.Padding(28), s.MaxWidth(560)).Children(func() {
+								ui.Text(pb.detail.item.Title).Style(s.Of(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255))))
+								if errText != "" {
+									ui.Text(errText).Style(smallMuted)
+								}
+								ui.Text(func() string { return a.T("player.localNote") }).Style(s.TextColor(s.RGB(255, 255, 255)))
+								ui.PrimaryButton(func() string { return a.T("player.openExternal") }).Label("Open external player").
+									OnClick(external)
+								ui.Button(func() string { return a.T("player.close") }).Label("Close").
+									OnClick(func() { a.router.Back() })
+							})
+							return
+						}
+						if !watchesDone {
+							watchesDone = true
+							onEnded := func() {
+								item := pb.detail.item
+								if item == nil || item.Type != "episode" || item.ParentID == "" {
+									return
+								}
+								showID := item.ParentID
+								curID := item.ID
+								a.mutate(func() error {
+									eps, err := a.api.Episodes(context.Background(), showID)
+									nextEps = eps
+									return err
+								}, func(err error) {
+									if err != nil {
+										return
+									}
+									if next := nextEpisodeID(curID, nextEps); next != "" {
+										a.router.Replace("/play/" + next)
+									}
+								})
+							}
+							a.setupPlayerWatches(p, ctx, playerSig, snapSig, durationSig, tracksSig, seekSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, chromeSig, &idleTicks, onEnded, saveProgress, &lastSaved)
+							poke()
+						}
+						ui.Box().Style(s.Size(s.Fill)).Children(func() {
+							mpvplayer.View(p).Style(s.Size(s.Fill))
+							ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill)).OnClick(togglePlay)
+							a.embeddedControls(p, snapSig, chromeSig, durationSig, tracksSig, seekSig, volSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, togglePlay, closeAll, external, poke, pb.detail.item.Title, a.metaLine(pb.detail.item))
 						})
 					})
 				})
 			})
 		})
-	})
 }
 
 func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], loadErr *ui.Signal[string], volSig *ui.Signal[float64], subSel, audSel *ui.Signal[string]) {
@@ -223,10 +424,50 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 	playerSig.Set(p)
 }
 
-func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], seekSig, volSig *ui.Signal[float64], subSel, audSel *ui.Signal[string], saveProgress func(int, int, bool), lastSaved *int) {
-	subManual := false
-	audManual := false
-	syncing := false
+func pinnedSnap(snap mpvplayer.Snapshot) bool {
+	return snap.Paused || snap.Buffering || snap.EOF || snap.State == mpvplayer.StateEnded || snap.State == mpvplayer.StateLoading
+}
+
+// nextEpisodeID returns the following episode in (season, episode)
+// order, or "" when the current episode is last or unknown. Nil
+// season/episode sort as 0 (specials first).
+func nextEpisodeID(currentID string, eps []client.MediaItem) string {
+	if len(eps) == 0 {
+		return ""
+	}
+	sorted := make([]client.MediaItem, len(eps))
+	copy(sorted, eps)
+	seasonOf := func(m client.MediaItem) int {
+		if m.Season == nil {
+			return 0
+		}
+		return *m.Season
+	}
+	episodeOf := func(m client.MediaItem) int {
+		if m.Episode == nil {
+			return 0
+		}
+		return *m.Episode
+	}
+	slices.SortFunc(sorted, func(x, y client.MediaItem) int {
+		if seasonOf(x) != seasonOf(y) {
+			return seasonOf(x) - seasonOf(y)
+		}
+		return episodeOf(x) - episodeOf(y)
+	})
+	for i, ep := range sorted {
+		if ep.ID == currentID {
+			if i+1 != len(sorted) {
+				return sorted[i+1].ID
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig *ui.Signal[*mpvplayer.Player], snapSig *ui.Signal[*mpvplayer.Snapshot], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, chromeSig *ui.Signal[bool], idleTicks *int, onEnded func(), saveProgress func(int, int, bool), lastSaved *int) {
+	wasEOF := false
 	var tick func()
 	tick = func() {
 		if playerSig.Peek() != p {
@@ -234,16 +475,20 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 		}
 		snap := p.Snapshot()
 		snapSig.Set(&snap)
-		if !subManual {
-			syncing = true
+		if dur := snap.Duration.Seconds(); dur != durationSig.Peek() {
+			durationSig.Set(dur)
+		}
+		if sig := trackSignature(snap.Tracks, snap.Chapters); sig != tracksSig.Peek() {
+			tracksSig.Set(sig)
+		}
+		if !*subManual {
 			if snap.SubTrackID != 0 {
 				subSel.Set(strconv.FormatInt(snap.SubTrackID, 10))
 			} else {
 				subSel.Set("-1")
 			}
-			syncing = false
 		}
-		if !audManual {
+		if !*audManual {
 			target := snap.AudioTrackID
 			if target == 0 {
 				for _, t := range snap.Tracks {
@@ -254,11 +499,37 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 				}
 			}
 			if target != 0 {
-				syncing = true
 				audSel.Set(strconv.FormatInt(target, 10))
-				syncing = false
 			}
 		}
+		if !*chapterManual {
+			idx := -1
+			for i, ch := range snap.Chapters {
+				diff := snap.Position - ch.Start
+				if float64(diff) == math.Abs(float64(diff)) {
+					idx = i
+				}
+			}
+			if idx != -1 {
+				chapterSel.Set(strconv.Itoa(idx))
+			}
+		}
+		if !*speedManual {
+			for _, step := range speedSteps {
+				if step == snap.Speed {
+					speedSel.Set(strconv.FormatFloat(step, 'f', 2, 64))
+				}
+			}
+		}
+		*idleTicks++
+		if *idleTicks >= hideChromeTicks && chromeSig.Peek() && !pinnedSnap(snap) {
+			chromeSig.Set(false)
+		}
+		if snap.EOF && !wasEOF {
+			saveProgress(int(snap.Position.Seconds()), int(snap.Duration.Seconds()), true)
+			onEnded()
+		}
+		wasEOF = snap.EOF
 		pos := snap.Position.Seconds()
 		if seekDiffers(seekSig.Peek(), pos) {
 			seekSig.Set(pos)
@@ -271,138 +542,256 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 	}
 	tick()
 
-	ui.Watch(seekSig.Get, func(v, _ float64) {
-		if seekDiffers(v, p.Snapshot().Position.Seconds()) {
-			_ = p.Seek(time.Duration(v * float64(time.Second)))
-		}
-	})
-	ui.Watch(volSig.Get, func(v, _ float64) {
-		_ = p.SetVolume(v)
-	})
-	ui.Watch(subSel.Get, func(v, _ string) {
-		if syncing {
-			return
-		}
-		subManual = true
-		if v == "-1" {
-			_ = p.DisableSubtitleTrack()
-			return
-		}
-		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-			_ = p.SelectSubtitleTrack(id)
-		}
-	})
-	ui.Watch(audSel.Get, func(v, _ string) {
-		if syncing {
-			return
-		}
-		audManual = true
-		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-			_ = p.SelectAudioTrack(id)
-		}
-	})
+	// Selection changes are applied from the widgets' OnChange hooks
+	// (user interaction only), not from signal watches: snaps sync
+	// the signals programmatically without side effects, and watch
+	// registration callbacks must never apply a stale initial value.
+}
+
+func trackSignature(tracks []mpvplayer.Track, chapters []mpvplayer.Chapter) string {
+	sig := ""
+	for _, t := range tracks {
+		sig += string(t.Type) + ":" + strconv.FormatInt(t.ID, 10) + ";"
+	}
+	for i, ch := range chapters {
+		sig += "#" + strconv.Itoa(i) + ":" + strconv.FormatInt(int64(ch.Start/time.Second), 10) + ";"
+	}
+	return sig
 }
 
 var speedSteps = []float64{0.5, 1, 1.25, 1.5, 2}
 
-func (a *App) embeddedControls(p *mpvplayer.Player, snap mpvplayer.Snapshot, seekSig, volSig *ui.Signal[float64], subSel, audSel *ui.Signal[string], external, closeAll func()) {
+func (a *App) embeddedControls(p *mpvplayer.Player, snapSig *ui.Signal[*mpvplayer.Snapshot], chromeSig *ui.Signal[bool], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig, volSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, togglePlay, closeAll, external, poke func(), title, meta string) {
+	snapOf := func() mpvplayer.Snapshot {
+		if sp := snapSig.Get(); sp != nil {
+			return *sp
+		}
+		return mpvplayer.Snapshot{}
+	}
 	white := s.TextColor(s.RGB(255, 255, 255))
-	ui.Column().Style(s.Gap(8)).Children(func() {
-		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Button(func() string {
-				if snap.Paused {
-					return a.T("player.play")
-				}
-				return a.T("player.pause")
-			}).Label("Play/Pause").OnClick(func() {
-				if p.Snapshot().Paused {
-					_ = p.Play()
-				} else {
-					_ = p.Pause()
-				}
-			})
-			ui.Slider(seekSig, 0, max(snap.Duration.Seconds(), 0.001)).Label("Position").Style(s.Grow(1))
-			ui.Text(clock(int(snap.Position.Seconds())) + " / " + clock(int(snap.Duration.Seconds()))).Style(white)
-			ui.Slider(volSig, 0, 100).Label("Volume").Style(s.Width(90))
-			ui.Button(func() string {
-				if snap.Muted {
-					return a.T("player.unmute")
-				}
-				return a.T("player.mute")
-			}).Label("Mute").OnClick(func() { _ = p.SetMuted(!p.Snapshot().Muted) })
-			ui.Button(fmt.Sprintf("%.2fx", snap.Speed)).Label("Speed").OnClick(func() {
-				next := 1.0
-				for i, step := range speedSteps {
-					if step == p.Snapshot().Speed {
-						next = speedSteps[(i+1)%len(speedSteps)]
-					}
-				}
-				_ = p.SetSpeed(next)
-			})
-			if a.Window() != nil {
-				ui.Button(func() string { return a.T("player.fullscreen") }).Label("Fullscreen").
-					OnClick(func() {
-						if win := a.Window(); win != nil {
-							win.ToggleFullScreen()
-						}
-					})
-			}
-		})
-		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			if snap.Buffering {
+	fade := s.Of(s.Opacity(func() float32 {
+		if chromeSig.Get() {
+			return 1
+		}
+		return 0
+	}), ui.Animate(&ui.Transition{Opacity: true}))
+	toggleFs := func() {
+		a.toggleFullscreen()
+		poke()
+	}
+
+	// Center overlays: buffering spinner and big play/replay affordance.
+	ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).
+		PassThrough(true).IgnoreInput(true).Children(func() {
+		ui.Show(func() bool {
+			snap := snapOf()
+			return snap.Buffering || snap.State == mpvplayer.StateLoading
+		}, func() {
+			ui.Column().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+				ui.Spinner().Style(s.Width(44), s.Height(44), s.TextColor(s.RGB(255, 255, 255)))
 				ui.Text(func() string { return a.T("player.buffering") }).Style(white)
-			}
-			subs := []mpvplayer.Track{}
-			auds := []mpvplayer.Track{}
-			for _, t := range snap.Tracks {
-				switch t.Type {
-				case mpvplayer.TrackSub:
-					subs = append(subs, t)
-				case mpvplayer.TrackAudio:
-					auds = append(auds, t)
+			})
+		})
+		ui.Show(func() bool {
+			snap := snapOf()
+			return snap.Paused && !snap.Buffering && snap.State != mpvplayer.StateEnded
+		}, func() {
+			b := ui.Button("").Label("Play").Style(s.Width(76), s.Height(76), s.Radius(999),
+				s.Background(s.RGBA(0, 0, 0, 0.55)), s.Align(s.Center), s.Justify(s.Center)).OnClick(togglePlay)
+			b.Children(func() { ui.Icon(iconPlay).Style(s.FontSize(38), white) })
+		})
+		ui.Show(func() bool { return snapOf().State == mpvplayer.StateEnded }, func() {
+			b := ui.Button("").Label("Replay").Style(s.Width(76), s.Height(76), s.Radius(999),
+				s.Background(s.RGBA(0, 0, 0, 0.55)), s.Align(s.Center), s.Justify(s.Center)).OnClick(togglePlay)
+			b.Children(func() { ui.Icon(iconReplay).Style(s.FontSize(36), white) })
+		})
+	})
+
+	// Top bar: back, title/meta, external and fullscreen actions.
+	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Padding(12, 16), fade).
+		IgnoreInput(func() bool { return !chromeSig.Get() }).PassThrough(true).Children(func() {
+		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+			a.iconBtn(iconChevronL, "Back", closeAll)
+			ui.Column().Style(s.Gap(1), s.MinWidth(0)).Children(func() {
+				ui.Text(title).Style(s.Of(s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)), s.MaxLines(1)))
+				if meta != "" {
+					ui.Text(meta).Style(s.Of(s.FontSize(12), s.TextColor(s.RGBA(255, 255, 255, 0.75))))
 				}
-			}
-			if len(subs) != 0 {
-				options := make([]string, 0, 1+len(subs))
-				options = append(options, "-1")
-				for _, t := range subs {
-					options = append(options, strconv.FormatInt(t.ID, 10))
-				}
-				ui.SelectNamed(subSel, options, func(v string) string {
-					if v == "-1" {
-						return a.T("player.subOff")
+			})
+			ui.Spacer()
+		})
+	})
+
+	// Bottom panel: seek row plus transport controls on a translucent card.
+	ui.Box().Style(s.Position(s.Absolute), s.Bottom(14), s.Left(14), s.Right(14), fade).
+		IgnoreInput(func() bool { return !chromeSig.Get() }).Children(func() {
+		ui.Column().Style(s.Background(s.RGBA(10, 10, 12, 0.66)), s.Radius(16), s.Padding(10, 14), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+				ui.Text(func() string { return clock(int(snapOf().Position.Seconds())) }).
+					Style(s.Of(s.FontSize(12), s.TextColor(s.RGBA(255, 255, 255, 0.85))))
+				ui.Dynamic(func() {
+					ui.Slider(seekSig, 0, max(durationSig.Get(), 0.001)).Label("Position").Style(s.Grow(1)).
+						OnChange(func() {
+							v := seekSig.Peek()
+							if seekDiffers(v, p.Snapshot().Position.Seconds()) {
+								_ = p.Seek(time.Duration(v * float64(time.Second)))
+							}
+							poke()
+						})
+				})
+				ui.Text(func() string { return clock(int(snapOf().Duration.Seconds())) }).
+					Style(s.Of(s.FontSize(12), s.TextColor(s.RGBA(255, 255, 255, 0.85))))
+			})
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+				playBtn := pillButton("Play/Pause", togglePlay)
+				playBtn.Children(func() {
+					ui.Icon(func() *ui.SVG {
+						snap := snapOf()
+						if snap.State == mpvplayer.StateEnded {
+							return iconReplay
+						}
+						if snap.Paused {
+							return iconPlay
+						}
+						return iconPause
+					}).Style(s.FontSize(20))
+				})
+				a.seek5Btn(iconBack5, "Back 5 seconds", func() {
+					next := p.Snapshot().Position - 5*time.Second
+					if next >= 0 {
+						_ = p.Seek(next)
 					}
-					for _, t := range subs {
-						if strconv.FormatInt(t.ID, 10) == v {
-							return trackLabel(t)
+					poke()
+				})
+				a.seek5Btn(iconFwd5, "Forward 5 seconds", func() {
+					_ = p.Seek(p.Snapshot().Position + 5*time.Second)
+					poke()
+				})
+				volBtn := pillButton("Mute", func() {
+					_ = p.SetMuted(!p.Snapshot().Muted)
+					poke()
+				})
+				volBtn.Children(func() {
+					ui.Icon(func() *ui.SVG {
+						snap := snapOf()
+						if snap.Muted {
+							return iconVolMuted
+						}
+						if volumeIsHigh(snap.Volume) {
+							return iconVolHigh
+						}
+						return iconVolLow
+					}).Style(s.FontSize(19))
+				})
+				ui.Slider(volSig, 0, 100).Label("Volume").Style(s.Width(90)).
+					OnChange(func() {
+						_ = p.SetVolume(volSig.Peek())
+						poke()
+					})
+				ui.Spacer()
+				ui.SelectNamed(speedSel, []string{"0.50", "1.00", "1.25", "1.50", "2.00"}, func(v string) string { return v + "x" }).
+					Label("Speed").OnChange(func() {
+					*speedManual = true
+					if f, err := strconv.ParseFloat(speedSel.Peek(), 64); err == nil {
+						_ = p.SetSpeed(f)
+					}
+					poke()
+				})
+				ui.Dynamic(func() {
+					tracksSig.Get()
+					snap := mpvplayer.Snapshot{}
+					if sp := snapSig.Peek(); sp != nil {
+						snap = *sp
+					}
+					subs := []mpvplayer.Track{}
+					auds := []mpvplayer.Track{}
+					for _, t := range snap.Tracks {
+						switch t.Type {
+						case mpvplayer.TrackSub:
+							subs = append(subs, t)
+						case mpvplayer.TrackAudio:
+							auds = append(auds, t)
 						}
 					}
-					return v
-				}).Label("Subtitle track")
-			}
-			if len(auds) != 0 {
-				options := make([]string, 0, len(auds))
-				for _, t := range auds {
-					options = append(options, strconv.FormatInt(t.ID, 10))
-				}
-				ui.SelectNamed(audSel, options, func(v string) string {
-					for _, t := range auds {
-						if strconv.FormatInt(t.ID, 10) == v {
-							return trackLabel(t)
+					if len(subs) != 0 {
+						options := make([]string, 0, 1+len(subs))
+						options = append(options, "-1")
+						for _, t := range subs {
+							options = append(options, strconv.FormatInt(t.ID, 10))
 						}
+						ui.SelectNamed(subSel, options, func(v string) string {
+							if v == "-1" {
+								return a.T("player.subOff")
+							}
+							for _, t := range subs {
+								if strconv.FormatInt(t.ID, 10) == v {
+									return trackLabel(t)
+								}
+							}
+							return v
+						}).Label("Subtitle track").OnChange(func() {
+							*subManual = true
+							if subSel.Peek() == "-1" {
+								_ = p.DisableSubtitleTrack()
+							} else if id, err := strconv.ParseInt(subSel.Peek(), 10, 64); err == nil {
+								_ = p.SelectSubtitleTrack(id)
+							}
+							poke()
+						})
 					}
-					return v
-				}).Label("Audio track")
-			}
-			if len(snap.Chapters) != 0 {
-				ui.Button(func() string { return a.T("player.prevChapter") }).Label("Previous chapter").
-					OnClick(func() { _ = p.PrevChapter() })
-				ui.Button(func() string { return a.T("player.nextChapter") }).Label("Next chapter").
-					OnClick(func() { _ = p.NextChapter() })
-			}
-			ui.Button(func() string { return a.T("player.openExternal") }).Label("Open external player").
-				OnClick(external)
-			ui.Button(func() string { return a.T("player.close") }).Label("Close").OnClick(closeAll)
+					if len(auds) != 0 {
+						options := make([]string, 0, len(auds))
+						for _, t := range auds {
+							options = append(options, strconv.FormatInt(t.ID, 10))
+						}
+						ui.SelectNamed(audSel, options, func(v string) string {
+							for _, t := range auds {
+								if strconv.FormatInt(t.ID, 10) == v {
+									return trackLabel(t)
+								}
+							}
+							return v
+						}).Label("Audio track").OnChange(func() {
+							*audManual = true
+							if id, err := strconv.ParseInt(audSel.Peek(), 10, 64); err == nil {
+								_ = p.SelectAudioTrack(id)
+							}
+							poke()
+						})
+					}
+					if len(snap.Chapters) != 0 {
+						options := make([]string, 0, len(snap.Chapters))
+						for i := range snap.Chapters {
+							options = append(options, strconv.Itoa(i))
+						}
+						ui.SelectNamed(chapterSel, options, func(v string) string {
+							idx, err := strconv.Atoi(v)
+							if err != nil {
+								return v
+							}
+							if float64(idx) != math.Abs(float64(idx)) || min(idx, len(snap.Chapters)-1) != idx {
+								return v
+							}
+							ch := snap.Chapters[idx]
+							if ch.Title != "" {
+								return ch.Title
+							}
+							return clock(int(ch.Start.Seconds()))
+						}).Label("Chapter").OnChange(func() {
+							*chapterManual = true
+							idx, err := strconv.Atoi(chapterSel.Peek())
+							if err == nil && float64(idx) == math.Abs(float64(idx)) && min(idx, len(snap.Chapters)-1) == idx {
+								_ = p.Seek(snap.Chapters[idx].Start)
+							}
+							poke()
+						})
+					}
+				})
+				a.iconBtn(iconExternal, "Open external player", external)
+				if a.Window() != nil {
+					a.iconBtn(iconFull, "Fullscreen", toggleFs)
+				}
+			})
 		})
 	})
 }
