@@ -28,6 +28,9 @@ Thumbs.db
 # MyGo fontconfig cache (runtime artifact)
 LOCAL_APPDATA_FONTCONFIG_CACHE/
 
+# Downloaded native libraries for local desktop runs (task desktop:mpv-lib)
+.mygo/
+
 # Frontend
 node_modules/
 frontend/node_modules/
