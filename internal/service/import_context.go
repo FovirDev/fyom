@@ -1,5 +1,7 @@
 package service
 
+import "github.com/fyom/fyom/internal/model"
+
 // ImportEntityKind represents the semantic type of a media entity during classification.
 type ImportEntityKind string
 
@@ -95,6 +97,13 @@ type ImportCandidate struct {
 
 	Confidence int
 	Evidence   []ImportEvidence
+
+	// Parsed NFO payloads, populated once by stage 3
+	// (parseCandidateMetadata) and consumed by reconciliation.
+	// Nil when the candidate has no NFO or it failed to parse.
+	ShowNFO    *model.NFOTVShow
+	MovieNFO   *model.NFOMovie
+	EpisodeNFO *model.NFOEpisode
 }
 
 // CandidateVersion is one video file belonging to a movie candidate

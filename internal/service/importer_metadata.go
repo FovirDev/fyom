@@ -46,13 +46,13 @@ func (imp *Importer) parseShowMetadata(ctx context.Context, c *ImportCandidate) 
 		return
 	}
 
+	c.ShowNFO = showNFO
 	c.Evidence = append(c.Evidence, ImportEvidence{
 		Rule:    "show_nfo_parsed",
 		Weight:  100,
 		Message: fmt.Sprintf("show title: %s", showNFO.Title),
 	})
 	c.Confidence = 100
-	_ = showNFO
 }
 
 // parseMovieMetadata reads and parses the movie NFO for a movie candidate.
@@ -71,13 +71,13 @@ func (imp *Importer) parseMovieMetadata(ctx context.Context, c *ImportCandidate)
 		return
 	}
 
+	c.MovieNFO = movieNFO
 	c.Evidence = append(c.Evidence, ImportEvidence{
 		Rule:    "movie_nfo_parsed",
 		Weight:  100,
 		Message: fmt.Sprintf("movie title: %s", movieNFO.Title),
 	})
 	c.Confidence = 100
-	_ = movieNFO
 }
 
 // parseEpisodeMetadata reads and parses the episode NFO for an episode candidate.
@@ -96,6 +96,8 @@ func (imp *Importer) parseEpisodeMetadata(ctx context.Context, c *ImportCandidat
 		return
 	}
 
+	ep := episodes[0]
+	c.EpisodeNFO = &ep
 	c.Evidence = append(c.Evidence, ImportEvidence{
 		Rule:    "episode_nfo_parsed",
 		Weight:  100,

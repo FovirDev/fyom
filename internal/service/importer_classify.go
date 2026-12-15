@@ -410,11 +410,10 @@ func (imp *Importer) classifyEpisodeFile(ctx context.Context, node *FSNode, walk
 		season = *walkCtx.SeasonNumber
 	}
 
-	// Look for a matching episode NFO in the same directory
-	epDir := filepath.Dir(node.Name)
-	if epDir == "." || epDir == "/" {
-		epDir = walkCtx.CurrentPath
-	}
+	// Look for a matching episode NFO in the same directory. The snapshot
+	// node's Path is the full location; walkCtx.CurrentPath is not reliable
+	// here (season-dir children get a fresh WalkContext without it set).
+	epDir := filepath.Dir(node.Path)
 	nfoPath := imp.fs.Join(epDir, trimExt(node.Name)+".nfo")
 	if !imp.fs.Exists(ctx, nfoPath) {
 		nfoPath = ""

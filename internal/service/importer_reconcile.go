@@ -87,19 +87,8 @@ func (imp *Importer) reconcileCandidates(ctx context.Context, candidates []Impor
 
 // reconcileShow creates or updates a show media item.
 func (imp *Importer) reconcileShow(ctx context.Context, c *ImportCandidate) (*ResolvedItem, error) {
-	nfoPath := imp.fs.Join(c.RootPath, "tvshow.nfo")
-	var showNFO *model.NFOTVShow
-
-	if imp.fs.Exists(ctx, nfoPath) {
-		f, err := imp.fs.Open(ctx, nfoPath)
-		if err == nil {
-			showNFO, err = ParseShowNFO(f)
-			_ = f.Close()
-			if err != nil {
-				showNFO = nil
-			}
-		}
-	}
+	// Parsed once in stage 3; nil when tvshow.nfo is absent or unparseable.
+	showNFO := c.ShowNFO
 
 	title := ""
 	overview := ""
@@ -219,24 +208,17 @@ func (imp *Importer) reconcileMovie(ctx context.Context, c *ImportCandidate) (*R
 	var runtime int
 	var nfoPoster, nfoBackdrop string
 	var sortTitle string
-	var movieNFO *model.NFOMovie
-
-	if c.NFOPath != "" {
-		f, err := imp.fs.Open(ctx, c.NFOPath)
-		if err == nil {
-			movieNFO, err = ParseMovieNFO(f)
-			_ = f.Close()
-			if err == nil && movieNFO != nil {
-				title = movieNFO.Title
-				overview = movieNFO.Plot
-				year = movieNFO.Year
-				rating = movieNFO.Rating
-				runtime = movieNFO.Runtime
-				sortTitle = movieNFO.SortTitle
-				nfoPoster = extractNFOPosterThumb(movieNFO.Thumbs)
-				nfoBackdrop = extractNFOFanartPath(movieNFO.Fanart)
-			}
-		}
+	// Parsed once in stage 3; nil when the movie has no (parseable) NFO.
+	movieNFO := c.MovieNFO
+	if movieNFO != nil {
+		title = movieNFO.Title
+		overview = movieNFO.Plot
+		year = movieNFO.Year
+		rating = movieNFO.Rating
+		runtime = movieNFO.Runtime
+		sortTitle = movieNFO.SortTitle
+		nfoPoster = extractNFOPosterThumb(movieNFO.Thumbs)
+		nfoBackdrop = extractNFOFanartPath(movieNFO.Fanart)
 	}
 
 	if title == "" {
@@ -372,26 +354,21 @@ func (imp *Importer) reconcileEpisode(ctx context.Context, c *ImportCandidate) (
 	var nfoSeason, nfoEpisode int
 
 	epDir := filepath.Dir(videoPath)
-	epNFOPath := imp.fs.Join(epDir, baseNameNoExt+".nfo")
 
-	if imp.fs.Exists(ctx, epNFOPath) {
-		if nf, err := imp.fs.Open(ctx, epNFOPath); err == nil {
-			episodes, err := ParseEpisodeNFOs(nf)
-			_ = nf.Close()
-			if err == nil && len(episodes) > 0 {
-				epNFO := episodes[0]
-				epTitle = epNFO.Title
-				epOverview = epNFO.Plot
-				epRating = epNFO.Rating
-				epRuntime = epNFO.Runtime
-				nfoThumb = extractNFOEpisodeThumb(epNFO.Thumbs)
-				if epNFO.Season > 0 {
-					nfoSeason = epNFO.Season
-				}
-				if epNFO.Episode > 0 {
-					nfoEpisode = epNFO.Episode
-				}
-			}
+	// Parsed once in stage 3 (covers both the scalar fields below and
+	// applyEpisodeNFOFields); nil when the episode has no (parseable) NFO.
+	epNFO := c.EpisodeNFO
+	if epNFO != nil {
+		epTitle = epNFO.Title
+		epOverview = epNFO.Plot
+		epRating = epNFO.Rating
+		epRuntime = epNFO.Runtime
+		nfoThumb = extractNFOEpisodeThumb(epNFO.Thumbs)
+		if epNFO.Season > 0 {
+			nfoSeason = epNFO.Season
+		}
+		if epNFO.Episode > 0 {
+			nfoEpisode = epNFO.Episode
 		}
 	}
 
@@ -444,16 +421,10 @@ func (imp *Importer) reconcileEpisode(ctx context.Context, c *ImportCandidate) (
 		UpdatedAt:      now,
 	}
 
-	if imp.fs.Exists(ctx, epNFOPath) {
-		if nf, err := imp.fs.Open(ctx, epNFOPath); err == nil {
-			episodes, err := ParseEpisodeNFOs(nf)
-			_ = nf.Close()
-			if err == nil && len(episodes) > 0 {
-				applyEpisodeNFOFields(epItem, &episodes[0])
-				if _, ok := imp.fs.(*LocalImportFS); ok {
-					epItem.Actors = localizeActorThumbs(epItem.Actors, epDir)
-				}
-			}
+	if epNFO != nil {
+		applyEpisodeNFOFields(epItem, epNFO)
+		if _, ok := imp.fs.(*LocalImportFS); ok {
+			epItem.Actors = localizeActorThumbs(epItem.Actors, epDir)
 		}
 	}
 
