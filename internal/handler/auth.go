@@ -187,10 +187,48 @@ type ChangePasswordRequest struct {
 
 // UpdatePreferencesRequest represents a user preferences update body.
 //
-// Currently only preferred_language is supported. Additional preference
-// fields may be added in the future without breaking this endpoint.
+// preferred_language is always applied (empty clears it).
+// preferred_audio_langs is optional: absent leaves the stored value
+// untouched, while a present value (empty clears) replaces it.
 type UpdatePreferencesRequest struct {
-	PreferredLanguage string `json:"preferred_language"`
+	PreferredLanguage    string  `json:"preferred_language"`
+	PreferredAudioLangs  *string `json:"preferred_audio_langs"`
+	normalizedAudioLangs string
+	hasAudioLangs        bool
+}
+
+// normalizePreferredAudioLangs canonicalizes a comma-separated audio
+// language preference to an ordered, de-duplicated list of primary
+// subtags ("JA, en-US, zh" becomes "ja,en,zh"). At most 8 entries.
+func normalizePreferredAudioLangs(raw string) (string, bool) {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		tok := strings.TrimSpace(strings.ToLower(part))
+		if tok == "" {
+			continue
+		}
+		primary, rest, _ := strings.Cut(tok, "-")
+		if len(primary) != 2 && len(primary) != 3 {
+			return "", false
+		}
+		for _, r := range primary {
+			if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz", r) {
+				return "", false
+			}
+		}
+		if strings.Contains(tok, "-") && rest == "" {
+			return "", false
+		}
+		if !seen[primary] {
+			seen[primary] = true
+			out = append(out, primary)
+			if len(out) == 9 {
+				return "", false
+			}
+		}
+	}
+	return strings.Join(out, ","), true
 }
 
 // ChangePassword allows the authenticated user to change their password.
@@ -255,10 +293,13 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 //
 // Currently supports:
 //   - preferred_language: a locale code ("en", "zh") or "" to clear preference.
+//   - preferred_audio_langs: comma-separated ISO language codes in
+//     priority order ("ja,en"); absent leaves it unchanged, empty clears.
 //
 // Validation:
 //   - preferred_language must be in pkg/locale.SupportedLocales, or empty.
-//   - Invalid codes return 400.
+//   - preferred_audio_langs tokens must be well-formed language tags
+//     (at most 8); invalid values return 400.
 //
 // Response: the updated sanitized user object (so the frontend can update its
 // store without an extra GET /auth/me round-trip).
@@ -280,9 +321,26 @@ func (h *AuthHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if req.PreferredAudioLangs != nil {
+		normalized, ok := normalizePreferredAudioLangs(*req.PreferredAudioLangs)
+		if !ok {
+			response.ErrorCode(w, http.StatusBadRequest, errors.CodeValidation, "invalid preferred_audio_langs")
+			return
+		}
+		req.normalizedAudioLangs = normalized
+		req.hasAudioLangs = true
+	}
+
 	if err := h.userRepo.UpdatePreferredLanguage(r.Context(), userID, req.PreferredLanguage); err != nil {
 		response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
 		return
+	}
+
+	if req.hasAudioLangs {
+		if err := h.userRepo.UpdatePreferredAudioLangs(r.Context(), userID, req.normalizedAudioLangs); err != nil {
+			response.ErrorCode(w, http.StatusInternalServerError, errors.CodeInternal, "")
+			return
+		}
 	}
 
 	user, err := h.authService.GetUserByID(r.Context(), userID)

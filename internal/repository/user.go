@@ -40,7 +40,8 @@ func (r *UserRepository) GetByUsername(ctx context.Context, username string) (*m
             updated_at,
             oidc_issuer,
             oidc_subject,
-            disabled
+            disabled,
+            preferred_audio_langs
         FROM users
         WHERE username = ?
         `,
@@ -65,7 +66,8 @@ func (r *UserRepository) GetByID(ctx context.Context, id string) (*model.User, e
             updated_at,
             oidc_issuer,
             oidc_subject,
-            disabled
+            disabled,
+            preferred_audio_langs
         FROM users
         WHERE id = ?
         `,
@@ -117,9 +119,10 @@ func (r *UserRepository) Create(ctx context.Context, u *model.User) error {
             updated_at,
             oidc_issuer,
             oidc_subject,
-            disabled
+            disabled,
+            preferred_audio_langs
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
 		u.ID,
 		u.Username,
@@ -131,6 +134,7 @@ func (r *UserRepository) Create(ctx context.Context, u *model.User) error {
 		oidcIssuer,
 		oidcSubject,
 		boolToInt(u.Disabled),
+		u.PreferredAudioLangs,
 	)
 
 	return err
@@ -191,6 +195,25 @@ func (r *UserRepository) UpdatePreferredLanguage(ctx context.Context, id string,
 	return err
 }
 
+// UpdatePreferredAudioLangs sets the user's preferred audio languages
+// as a canonical comma-separated ISO primary-subtag list; empty
+// clears the preference. Validation is the handler's responsibility.
+func (r *UserRepository) UpdatePreferredAudioLangs(ctx context.Context, id string, langs string) error {
+	_, err := r.db.ExecContext(
+		ctx,
+		`
+        UPDATE users
+        SET preferred_audio_langs = ?,
+            updated_at = ?
+        WHERE id = ?
+        `,
+		langs,
+		nowString(),
+		id,
+	)
+	return err
+}
+
 type userScanner interface {
 	Scan(dest ...any) error
 }
@@ -211,6 +234,7 @@ func scanUser(row userScanner) (*model.User, error) {
 		&oidcIssuer,
 		&oidcSubject,
 		&disabled,
+		&u.PreferredAudioLangs,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -244,7 +268,8 @@ func (r *UserRepository) GetByOIDCSubject(ctx context.Context, issuer, subject s
             updated_at,
             oidc_issuer,
             oidc_subject,
-            disabled
+            disabled,
+            preferred_audio_langs
         FROM users
         WHERE oidc_issuer = ? AND oidc_subject = ?
         `, issuer, subject)
@@ -276,7 +301,8 @@ func (r *UserRepository) GetGuest(ctx context.Context) (*model.User, error) {
             updated_at,
             oidc_issuer,
             oidc_subject,
-            disabled
+            disabled,
+            preferred_audio_langs
         FROM users
         WHERE role = 'guest'
         LIMIT 1
