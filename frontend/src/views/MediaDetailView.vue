@@ -1601,6 +1601,8 @@ a.external-id-chip:hover {
   color: #8888aa;
   font-size: 13px;
   line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .overview-section,
@@ -1619,6 +1621,10 @@ a.external-id-chip:hover {
   color: #b5b5d6;
   font-size: 15px;
   line-height: 1.75;
+  /* NFO plot/outline carry real paragraph breaks (blank lines, full-width
+     indents); default whitespace collapsing swallows them into one block. */
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .overview.collapsed {
@@ -1852,6 +1858,8 @@ a.external-id-chip:hover {
   color: #9999bb;
   font-size: 14px;
   line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .state-view {
