@@ -55,7 +55,7 @@ tasks:
   # ================================================
 
   build:
-    desc: "Build MyGo desktop application for current OS (CGO off; honors GOOS/GOARCH env to cross-compile; native UI by default, FYOM_DESKTOP_UI=web for the Vue shell)"
+    desc: "Build MyGo desktop application for current OS (CGO off; honors GOOS/GOARCH env to cross-compile; native UI by default, FYOM_DESKTOP_UI=web for the Vue shell; embedded player loads libmpv at runtime via MYGO_NATIVE_MPV, mygo install, or system library, else falls back to external player)"
     deps:
       - build:frontend:dist
     cmds:
@@ -168,6 +168,7 @@ tasks:
         Priority: optional
         Architecture: $arch
         Maintainer: fyom contributors
+        Depends: libgtk-4-1, libwebkitgtk-6.0-0, libmpv2
         Description: fyom-desktop - For Your Own Media (desktop UI)
          A lightweight, self-hosted media catalog and resource
          dispatcher: no transcoding, no scraping. Launch the
