@@ -92,6 +92,29 @@ func (c *Client) ExchangeOIDC(ctx context.Context, code string) (*LoginData, err
 	return &out, nil
 }
 
+// NativeOIDCStart begins a native-app OIDC flow for a loopback
+// redirect URI and returns the IdP authorize URL to open.
+func (c *Client) NativeOIDCStart(ctx context.Context, redirectURI string) (*NativeOIDCStart, error) {
+	var out NativeOIDCStart
+	body := map[string]string{"redirect_uri": redirectURI}
+	if err := c.call(ctx, http.MethodPost, "/api/v1/auth/oidc/native/start", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// NativeOIDCExchange completes a native flow with the loopback
+// delivered code and state, storing the session token.
+func (c *Client) NativeOIDCExchange(ctx context.Context, code, state string) (*LoginData, error) {
+	var out LoginData
+	body := map[string]string{"code": code, "state": state}
+	if err := c.call(ctx, http.MethodPost, "/api/v1/auth/oidc/native/finish", nil, body, &out); err != nil {
+		return nil, err
+	}
+	c.SetToken(out.EffectiveToken())
+	return &out, nil
+}
+
 func listQuery(p ListParams) url.Values {
 	q := url.Values{}
 	set := func(k, v string) {

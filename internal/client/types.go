@@ -56,6 +56,13 @@ type OIDCConfig struct {
 	DisplayName string `json:"display_name"`
 }
 
+// NativeOIDCStart mirrors POST /api/v1/auth/oidc/native/start.
+type NativeOIDCStart struct {
+	AuthURL   string `json:"auth_url"`
+	State     string `json:"state"`
+	ExpiresIn int    `json:"expires_in"`
+}
+
 // Actor mirrors handler.ActorResponse.
 type Actor struct {
 	Name      string `json:"name"`
