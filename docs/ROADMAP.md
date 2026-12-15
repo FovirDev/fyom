@@ -1320,10 +1320,10 @@ Work shipped after v26.12.13-alpha-7:
 - [x] **Consumer pages** (`internal/desktopui`) — login/register (incl. guest entry, see 9.12), dashboard (continue watching + recently added), library (virtualized poster grid, search/filter/sort, load-more pagination), media detail (status, versions, episodes, cast), player, profile; poster/backdrop decoding via a deduplicating downscaled-bitmap cache
 - [x] **Admin pages** — libraries (CRUD with native folder picker, per-library auto-refresh schedule, refresh triggering import with job polling, missing check, cascade delete), media (filters, pagination, episode expansion, delete), missing (scoped bulk delete), permissions matrix (single + batch grant/revoke), providers (structured S3 form with secret-redaction sentinel on edit), system (stats + import jobs), settings (incl. OIDC fields)
 - [x] **Native UI is the desktop default** — `FYOM_DESKTOP_UI=web` (also `0`/`false`/`off`) opts back into the Vue WebView shell; Taskfile `run`/`linux:run`/`dev:desktop` pin the default and `dev:desktop:web` runs the web shell
-- [x] **Playback strategy in the native UI** — local files launch the existing external-player path (resolved filesystem paths never reach the UI layer); streamed (absolute-URL) sources play in `ui.Video` with seek/volume/fullscreen and throttled progress write-back; full Liberika parity (track selection, gestures) is not available in native (see Future Plan 4)
+- [x] **Playback strategy in the native UI** — local files launch the existing external-player path (resolved filesystem paths never reach the UI layer); streamed (absolute-URL) sources play in `ui.Video` with seek/volume/fullscreen and throttled progress write-back; full Liberika parity (track selection, gestures) is deferred to the planned successor integration of `arixbit/mygo-player` (libmpv) as the desktop player (see Future Plan 4)
 - [x] **Tests** — headless `ui.NewTester` interaction tests (login, guest entry, admin flow, non-admin route guard), client transport/contract tests, desktop toggle unit test; binaries smoke-verified on a real display
-- [ ] OIDC broker flow in the native UI (system-browser authorization + deeplink exchange-code callback) — today the native login page directs users to the web UI for SSO
-- [ ] Subtitle/audio-track selection for native playback — blocked on an upstream `ui/video` track-selection API; external player and the web shell cover this today
+- [x] **OIDC broker flow in the native UI** — system-browser authorization over a one-shot loopback listener (RFC 8252): `POST /auth/oidc/native/start` keeps the PKCE verifier/nonce server-side keyed by state (loopback redirect URIs only), `POST /auth/oidc/native/finish` exchanges the code for a normal session payload; covered by fake-IdP service/handler tests and a loopback UI test
+- [ ] Subtitle/audio-track selection for native playback — arrives with the planned `arixbit/mygo-player` integration (successor work; libmpv track/subtitle/chapter APIs exist upstream, `ui/video` has no track selection)
 
 # Production: Scaling & Ecosystem
 
@@ -1677,6 +1677,6 @@ More info about this Phase:
 
 ## Future Plan 4: Native UI Parity Gaps
 
-- [ ] OIDC sign-in inside the native desktop UI (system-browser authorization + deeplink exchange-code callback; today the native login page directs users to the web UI)
-- [ ] Subtitle and audio-track selection for native playback (blocked on the upstream `ui/video` track-selection API; external player and the web shell cover this today)
-- [ ] MKV/HEVC parity matrix for `ui.Video` on macOS (AVFoundation has no MKV support; the external player remains the path there)
+- [ ] Integrate `arixbit/mygo-player` (libmpv, targets MyGo v1.0.0-beta.13) as the desktop player, replacing the `ui.Video` streamed-playback path (successor work; includes libmpv library bundling for the Taskfile packaging builds)
+- [ ] Subtitle and audio-track selection for native playback (arrives with the `arixbit/mygo-player` integration; the external player and the web shell cover this today)
+- [ ] MKV/HEVC parity matrix for `ui.Video` on macOS (AVFoundation has no MKV support; the external player remains the path there until the `arixbit/mygo-player` integration)

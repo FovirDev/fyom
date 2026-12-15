@@ -17,10 +17,13 @@ transcodes. Two facts limit that path:
    does not transcode by design. Unsupported files need somewhere to go.
 
 Desktop architecture constraint: in desktop mode the Go process binds
-no TCP port; the Vue frontend and the Chi API are served in-process
-through MyGo's `mygo://` protocol. An external player cannot reach
-`mygo://`, so whatever fyom hands it must be a filesystem path or a
-URL reachable without fyom (for example an S3 presigned URL).
+no TCP port (the one exception is the native UI's one-shot OIDC
+loopback listener); the Vue frontend (web shell) and the Chi API are
+served in-process through MyGo's `mygo://` protocol, while the
+default native UI talks to the same in-process Chi router through a
+Go API client. An external player cannot reach `mygo://`, so
+whatever fyom hands it must be a filesystem path or a URL reachable
+without fyom (for example an S3 presigned URL).
 
 Supersedes the playback parts of the Wails-era blueprint in
 `docs/local-provider-implement.md` (fire-and-forget file URI issuance),
@@ -32,7 +35,7 @@ serving (ROADMAP 9.6). The Tauri-era sidecar+IPC design in
 
 | Option | Verdict | Reason |
 |---|---|---|
-| `arixbit/mygo-player` (libmpv in MyGo native UI) | Deferred | Verified against the repo (2026-12): Windows/Linux use a software renderer with hardware-decode copy-back (`HWDecAutoCopy`); requires building a second player UI in Go native widgets; duplicates the planned Flutter native client; the repo is young (first commits 2026-11-24) and pins `egoist/mygo v0.11.1`, a different version line than fyom's `v1.0.0-beta.11`. It ships a 4K benchmark harness gated on a local fixture env var; fyom has not measured its own 4K content with it. |
+| `arixbit/mygo-player` (libmpv in MyGo native UI) | Planned (successor integration) | Re-verified against the repo: it now targets `egoist/mygo v1.0.0-beta.13` (the same line fyom builds against), is zero-cgo on desktops with prebuilt libmpv libraries, and provides track selection, subtitle/audio timing and chapters. The successor work integrates it as the desktop player (replacing the `ui.Video` streamed path in the native UI) and must reconcile libmpv bundling with fyom's Taskfile packaging builds; fyom has not yet measured its own 4K content with it. The earlier deferral (2026-12, pinned to `v0.11.1`) is superseded by this plan. |
 | MyGo CEF mode | Rejected for now | Stock CEF builds ship without proprietary codecs (H.264, AAC) that most fyom media needs; large bundle. Not verified by this project. |
 | Hand playback to the system browser | Rejected | Needs a local TCP listener, breaking the desktop zero-port invariant. |
 

@@ -131,6 +131,8 @@ authoritative; this table is a summary.
 | GET | `/api/v1/auth/oidc/login` | Start OIDC flow (302 to provider; 404 when disabled) |
 | GET | `/api/v1/auth/oidc/callback` | Provider callback; redirects to login with a one-time exchange code or a generic error flag |
 | POST | `/api/v1/auth/oidc/exchange` | Redeem one-time code for a session (same payload as login) |
+| POST | `/api/v1/auth/oidc/native/start` | Begin native-app flow for a loopback redirect URI; returns authorize URL + state (PKCE verifier/nonce kept server-side) |
+| POST | `/api/v1/auth/oidc/native/finish` | Complete native flow with code + state; returns a session payload (same as login) |
 
 First run has **zero users by design** — the backend generates no
 admin account or password. Registration is open while zero users
@@ -313,7 +315,7 @@ log:      { level: "info", format: "json" }
 
 ### OIDC single sign-on — `auth.oidc`
 
-Optional single-issuer OIDC login: authorization-code flow with PKCE, ID token verified via provider discovery/JWKS (`coreos/go-oidc`). Disabled unless `enabled` is true and `issuer`/`client_id` are set; while disabled the login/callback/exchange endpoints behave as 404 and the login page hides the SSO button. Identity is keyed by `(issuer, sub)` (migration 0024) and a successful login issues the same session JWT as password login. The callback hands the frontend a one-time exchange code, so the session token never appears in a redirect URL. Browser mode only in v1: the desktop shell hides the SSO button (loopback flow deferred).
+Optional single-issuer OIDC login: authorization-code flow with PKCE, ID token verified via provider discovery/JWKS (`coreos/go-oidc`). Disabled unless `enabled` is true and `issuer`/`client_id` are set; while disabled the OIDC endpoints behave as 404 and the login pages hide the SSO button. Identity is keyed by `(issuer, sub)` (migration 0024) and a successful login issues the same session JWT as password login. The callback hands the frontend a one-time exchange code, so the session token never appears in a redirect URL. The native desktop UI brokers SSO over a one-shot loopback listener (RFC 8252): `native/start` stores the PKCE verifier, nonce and redirect URI server-side keyed by state and returns the authorize URL for the system browser; the provider redirects to the loopback URI, and `native/finish` consumes the single-use state and exchanges the code for a normal session payload. Only plain loopback redirect URIs (`127.0.0.1`/`localhost`/`::1`, http, no query/fragment) are accepted.
 
 | Key | Purpose |
 |---|---|

@@ -107,7 +107,7 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 - JWT authentication with bcrypt password hashing
 - RBAC: Admin / User roles enforced server-side (no client-side role storage)
 - Per-library access control with practical UI
-- Optional OIDC single sign-on (browser mode and the `FYOM_DESKTOP_UI=web` desktop shell; the native desktop UI does not yet broker the OIDC redirect — config `auth.oidc`, see docs/ARCHITECTURE.md Section 9)
+- Optional OIDC single sign-on (browser mode, the web desktop shell, and the native desktop UI via loopback callback — config `auth.oidc`, see docs/ARCHITECTURE.md Section 9)
 - Optional read-only guest browsing (disabled by default; admin enables it in Settings and grants libraries in Permissions; both login pages offer a guest entry when enabled)
 - RBAC route guards verified via API on every admin navigation
 - First-run self-registration: with zero users, `/register` is open
