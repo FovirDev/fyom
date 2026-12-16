@@ -22,6 +22,7 @@ type fakeAPI struct {
 	guestOK       bool
 	audioPref     string
 	subtitlePref  string
+	extPlayID     string
 	oidcEnabled   bool
 	oidcRedirect  string
 }
@@ -116,6 +117,9 @@ func (f *fakeAPI) MediaDetail(_ context.Context, id string) (*client.MediaItem, 
 			ParentID: "show1", Season: new(1), Episode: new(ep),
 		}, nil
 	}
+	if id == "show1" {
+		return &client.MediaItem{ID: "show1", Type: "show", Title: "Series One", Year: new(2023)}, nil
+	}
 	for _, m := range fakeItems() {
 		if m.ID == id {
 			m.Overview = "A film about things."
@@ -151,7 +155,8 @@ func (f *fakeAPI) GetProgress2(context.Context, string) (*client.Progress, error
 	return &client.Progress{}, nil
 }
 func (f *fakeAPI) MarkPlayed(context.Context, string) error { return nil }
-func (f *fakeAPI) ExternalPlay(context.Context, string, string) (*client.ExternalPlayResult, error) {
+func (f *fakeAPI) ExternalPlay(_ context.Context, id, _ string) (*client.ExternalPlayResult, error) {
+	f.extPlayID = id
 	return &client.ExternalPlayResult{Launched: true, Player: "mpv"}, nil
 }
 func (f *fakeAPI) ChangePassword(context.Context, string, string) error { return nil }
@@ -516,4 +521,15 @@ func TestProfileAudioLangsSave(t *testing.T) {
 	tt.Type("zh, ja")
 	clickWithScroll(t, tt, "Save language")
 	waitFor(t, tt, "track prefs saved", func() bool { return fake.audioPref == "ja, en" && fake.subtitlePref == "zh, ja" })
+}
+
+func TestShowDetailExternalPlayResolvesEpisode(t *testing.T) {
+	fake := &fakeAPI{}
+	app := NewApp(fake, &MemoryTokenStore{})
+	tt := ui.NewTester(app.View, 1100, 800)
+	loginAs(t, tt, "alice", "secret")
+	app.router.Push("/media/show1")
+	waitForText(t, tt, "Play with external player")
+	clickWithScroll(t, tt, "Play with external player")
+	waitFor(t, tt, "external play targets first episode", func() bool { return fake.extPlayID == "ep1" })
 }

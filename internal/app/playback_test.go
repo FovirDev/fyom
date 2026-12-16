@@ -4,8 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/fyom/fyom/internal/client"
 	"github.com/fyom/fyom/internal/model"
 	"github.com/fyom/fyom/internal/playback"
 	"github.com/fyom/fyom/internal/repository"
@@ -52,4 +55,60 @@ func TestResolvePlaybackSourceLocal(t *testing.T) {
 
 	_, err = rt.ResolvePlaybackSource(ctx, "nope")
 	assert.Error(t, err)
+}
+
+func TestDesktopExternalPlayEpisodeFullStack(t *testing.T) {
+	ctx := context.Background()
+	rt, err := NewDesktopRuntime(ctx, t.TempDir()+"/test.db", "", "")
+	if err != nil {
+		t.Skipf("could not create desktop runtime: %v", err)
+	}
+	defer func() { _ = rt.Shutdown(ctx) }()
+
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "ep.mkv")
+	require.NoError(t, os.WriteFile(clip, []byte("fake"), 0o644))
+
+	argvFile := filepath.Join(t.TempDir(), "argv.txt")
+	fakeBin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> " + argvFile + "\ndone\n"
+	require.NoError(t, os.WriteFile(filepath.Join(fakeBin, "mpv"), []byte(script), 0o755))
+	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	libRepo := repository.NewLibraryRepository(rt.db)
+	require.NoError(t, libRepo.Create(ctx, &model.Library{
+		ID: "lib1", Name: "Shows", Type: "show", ProviderID: "local",
+		SourcePath: dir, MetadataSource: "filename",
+	}))
+
+	mediaRepo := repository.NewMediaRepository(rt.db)
+	require.NoError(t, mediaRepo.Create(ctx, &model.MediaItem{
+		ID: "show1", Type: "show", Title: "Series",
+		LibraryID: "lib1", ProviderID: "local", Status: "available",
+	}))
+	season, episode := 1, 1
+	require.NoError(t, mediaRepo.Create(ctx, &model.MediaItem{
+		ID: "ep1", Type: "episode", Title: "Ep 1", FilePath: clip, ParentID: "show1",
+		Season: &season, Episode: &episode,
+		LibraryID: "lib1", ProviderID: "local", Status: "available",
+	}))
+
+	c := client.NewInProcess(rt.HTTPHandler())
+	_, err = c.Register(ctx, "alice123", "secret123")
+	require.NoError(t, err)
+	_, err = c.Login(ctx, "alice123", "secret123")
+	require.NoError(t, err)
+	require.NotEmpty(t, c.Token())
+
+	res, err := c.ExternalPlay(ctx, "ep1", "")
+	require.NoError(t, err, "external play episode")
+	assert.True(t, res.Launched)
+
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(argvFile)
+		return err == nil && strings.Contains(string(data), clip)
+	}, 5*time.Second, 10*time.Millisecond)
+
+	_, err = c.ExternalPlay(ctx, "show1", "")
+	require.Error(t, err, "external play of the show itself must be rejected")
 }

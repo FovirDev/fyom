@@ -3,6 +3,7 @@ package desktopui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -17,6 +18,71 @@ type detailBundle struct {
 	prog    *client.Progress
 	players []client.ExternalPlayer
 	eps     []client.MediaItem
+	cont    []client.MediaItem
+}
+
+// episodeSeason/episodeNumber read the optional season/episode
+// numbers (nil sorts as 0, i.e. specials first), matching the
+// server's ORDER BY season, episode.
+func episodeSeason(m client.MediaItem) int {
+	if m.Season == nil {
+		return 0
+	}
+	return *m.Season
+}
+
+func episodeNumber(m client.MediaItem) int {
+	if m.Episode == nil {
+		return 0
+	}
+	return *m.Episode
+}
+
+func sortEpisodesByNumber(eps []client.MediaItem) []client.MediaItem {
+	sorted := make([]client.MediaItem, len(eps))
+	copy(sorted, eps)
+	slices.SortFunc(sorted, func(x, y client.MediaItem) int {
+		if episodeSeason(x) != episodeSeason(y) {
+			return episodeSeason(x) - episodeSeason(y)
+		}
+		return episodeNumber(x) - episodeNumber(y)
+	})
+	return sorted
+}
+
+// resolveShowPlayTarget picks the episode to play from a series
+// detail page: the newest in-progress episode for the show, else
+// the next episode after the last watched one, else S1E1 (first
+// regular-season episode; specials only when no regular episode
+// exists). Returns "" when the show has no episodes.
+func resolveShowPlayTarget(showID string, eps, cont []client.MediaItem) string {
+	if len(eps) == 0 {
+		return ""
+	}
+	sorted := sortEpisodesByNumber(eps)
+	inShow := make(map[string]bool, len(sorted))
+	for _, ep := range sorted {
+		inShow[ep.ID] = true
+	}
+	for _, c := range cont {
+		if c.ShowID == showID && inShow[c.ID] {
+			return c.ID
+		}
+	}
+	for i := len(sorted) - 1; i >= 0; i-- {
+		if sorted[i].UserStatus == "watched" {
+			if i+1 < len(sorted) {
+				return sorted[i+1].ID
+			}
+			break
+		}
+	}
+	for _, ep := range sorted {
+		if episodeSeason(ep) >= 1 {
+			return ep.ID
+		}
+	}
+	return sorted[0].ID
 }
 
 func (a *App) fetchBundle(ctx context.Context, id string) (*detailBundle, error) {
@@ -34,6 +100,9 @@ func (a *App) fetchBundle(ctx context.Context, id string) (*detailBundle, error)
 	if item.Type == "show" {
 		if eps, err := a.api.Episodes(ctx, id); err == nil {
 			b.eps = eps
+		}
+		if cont, err := a.api.ContinueWatching(ctx); err == nil {
+			b.cont = cont
 		}
 	}
 	return b, nil
@@ -84,7 +153,13 @@ func (a *App) detailBody(b *detailBundle) {
 			return
 		}
 		target := item.ID
-		if v := versionID.Peek(); v != "" {
+		if item.Type == "show" {
+			target = resolveShowPlayTarget(item.ID, b.eps, b.cont)
+			if target == "" {
+				a.toast(a.T("detail.noEpisodes"))
+				return
+			}
+		} else if v := versionID.Peek(); v != "" {
 			target = v
 		}
 		playBusy.Set(true)
@@ -148,6 +223,15 @@ func (a *App) detailBody(b *detailBundle) {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.PrimaryButton(func() string { return a.T("player.play") }).Label("Play").
 				OnClick(func() {
+					if item.Type == "show" {
+						target := resolveShowPlayTarget(item.ID, b.eps, b.cont)
+						if target == "" {
+							a.toast(a.T("detail.noEpisodes"))
+							return
+						}
+						a.router.Push("/play/" + target)
+						return
+					}
 					target := item.ID
 					if v := versionID.Peek(); v != "" {
 						target = v

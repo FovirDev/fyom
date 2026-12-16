@@ -45,6 +45,67 @@ func TestNextEpisodeID(t *testing.T) {
 	}
 }
 
+func TestResolveShowPlayTarget(t *testing.T) {
+	mk := func(id string, season, episode int, status string) client.MediaItem {
+		m := epItem(id, season, episode)
+		m.UserStatus = status
+		m.ShowID = "show1"
+		return m
+	}
+	eps := []client.MediaItem{
+		mk("s1e2", 1, 2, ""),
+		mk("sp1", 0, 1, ""),
+		mk("s1e1", 1, 1, "watched"),
+		mk("s1e3", 1, 3, ""),
+		mk("s2e1", 2, 1, ""),
+	}
+	cont := func(id, showID string) client.MediaItem {
+		m := epItem(id, 1, 3)
+		m.ShowID = showID
+		return m
+	}
+
+	// In-progress episode for this show wins.
+	if got := resolveShowPlayTarget("show1", eps, []client.MediaItem{cont("s1e3", "show1")}); got != "s1e3" {
+		t.Errorf("in-progress: got %q, want s1e3", got)
+	}
+	// In-progress from another show is ignored; watched s1e1 -> next s1e2.
+	if got := resolveShowPlayTarget("show1", eps, []client.MediaItem{cont("s1e3", "other")}); got != "s1e2" {
+		t.Errorf("other-show continue: got %q, want s1e2", got)
+	}
+	// No records at all: S1E1, skipping the S0 special.
+	fresh := []client.MediaItem{
+		mk("s1e2", 1, 2, ""),
+		mk("sp1", 0, 1, ""),
+		mk("s1e1", 1, 1, ""),
+	}
+	if got := resolveShowPlayTarget("show1", fresh, nil); got != "s1e1" {
+		t.Errorf("no records: got %q, want s1e1", got)
+	}
+
+	allWatched := []client.MediaItem{
+		mk("sp1", 0, 1, "watched"),
+		mk("s1e1", 1, 1, "watched"),
+		mk("s1e2", 1, 2, "watched"),
+	}
+	if got := resolveShowPlayTarget("show1", allWatched, nil); got != "s1e1" {
+		t.Errorf("all watched: got %q, want s1e1", got)
+	}
+
+	specialsOnly := []client.MediaItem{mk("sp2", 0, 2, ""), mk("sp1", 0, 1, "")}
+	if got := resolveShowPlayTarget("show1", specialsOnly, nil); got != "sp1" {
+		t.Errorf("specials only: got %q, want sp1", got)
+	}
+
+	if got := resolveShowPlayTarget("show1", nil, nil); got != "" {
+		t.Errorf("empty: got %q, want empty", got)
+	}
+	// Continue entry not in the episode list is ignored.
+	if got := resolveShowPlayTarget("show1", eps, []client.MediaItem{cont("gone", "show1")}); got != "s1e2" {
+		t.Errorf("stale continue: got %q, want s1e2", got)
+	}
+}
+
 func TestFetchPlayerBundleSubtitles(t *testing.T) {
 	app := newTestApp()
 	want := []client.SubtitleFile{{Path: "/media/clip.zh.ass", Language: "zh", Default: true}}

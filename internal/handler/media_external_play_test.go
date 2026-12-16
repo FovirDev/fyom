@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -135,4 +136,31 @@ func TestExternalPlay_NilLauncherReturns404(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code, "body=%s", rec.Body.String())
 	rec = doReq(t, router, http.MethodGet, "/api/v1/media/external-players", f.adminToken, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, "body=%s", rec.Body.String())
+}
+
+func TestExternalPlay_EpisodeLaunches(t *testing.T) {
+	f := setupMediaAccessRouter(t)
+	router, argvFile := setupExternalPlayRouter(t, f, true)
+
+	root := t.TempDir()
+	file := filepath.Join(root, "ep.mkv")
+	writeServeFile(t, file, "episode-bytes")
+	seedServeRoot(t, f, root)
+	_, err := f.db.ExecContext(context.Background(),
+		`INSERT INTO media_items (id, type, title, file_path, provider_id, library_id, status, parent_id, season, episode)
+		 VALUES (?, 'episode', ?, ?, 'local', 'lib-allowed', 'available', ?, 1, 1)`,
+		"ext-episode", "ext-episode", file, f.showAllowed)
+	require.NoError(t, err)
+
+	rec := doReq(t, router, http.MethodPost, "/api/v1/media/ext-episode/external-play", f.adminToken, `{"player":"configured"}`)
+	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(argvFile)
+		if err != nil {
+			return false
+		}
+		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+		return len(lines) > 0 && lines[len(lines)-1] == file
+	}, 5*time.Second, 10*time.Millisecond)
 }

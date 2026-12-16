@@ -3,7 +3,6 @@ package desktopui
 import (
 	"context"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -628,26 +627,7 @@ func nextEpisodeID(currentID string, eps []client.MediaItem) string {
 	if len(eps) == 0 {
 		return ""
 	}
-	sorted := make([]client.MediaItem, len(eps))
-	copy(sorted, eps)
-	seasonOf := func(m client.MediaItem) int {
-		if m.Season == nil {
-			return 0
-		}
-		return *m.Season
-	}
-	episodeOf := func(m client.MediaItem) int {
-		if m.Episode == nil {
-			return 0
-		}
-		return *m.Episode
-	}
-	slices.SortFunc(sorted, func(x, y client.MediaItem) int {
-		if seasonOf(x) != seasonOf(y) {
-			return seasonOf(x) - seasonOf(y)
-		}
-		return episodeOf(x) - episodeOf(y)
-	})
+	sorted := sortEpisodesByNumber(eps)
 	for i, ep := range sorted {
 		if ep.ID == currentID {
 			if i+1 != len(sorted) {
