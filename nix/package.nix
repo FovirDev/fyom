@@ -5,7 +5,7 @@
   bun,
   nodejs,
   fetchFromGitHub,
-  version ? "26.12.15-alpha-9",
+  version ? "26.12.16-alpha-10",
   # Named `source`, not `src`: callPackage would otherwise fill it from
   # the (renamed, throwing) nixpkgs `src` attribute.
   source ? null,
@@ -17,7 +17,7 @@ let
     owner = "fyom-org";
     repo = "fyom";
     rev = "v${version}";
-    hash = "sha256-BQrGxFVtI1WmwNzoLLDPI1gZc7bBpD3oLC781dKCo9I=";
+    hash = lib.fakeHash; # filled for the v26.12.16-alpha-10 tag below
   };
   effectiveSrc = if source != null then source else releasedSrc;
 
