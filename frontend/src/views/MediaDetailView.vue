@@ -395,6 +395,7 @@ import {
   getEpisodes,
   getExternalPlayers,
   getMediaDetail,
+  getMediaProgressSilent,
   playExternalMedia,
   setMediaStatus,
 } from '@/api/library';
@@ -514,13 +515,6 @@ const STATUS_WANT: MediaStatus = 'want_to_watch';
 const STATUS_WATCHING: MediaStatus = 'watching';
 const STATUS_WATCHED: MediaStatus = 'watched';
 const STATUS_DROPPED: MediaStatus = 'dropped';
-
-// This endpoint is intentionally called with native fetch instead of apiRequest.
-// Reason: progress can legitimately return 401/403 for non-playable or unauthorized
-// progress records, and that must not trigger the global auth failure handler.
-const API_BASE_URL = normalizeBaseUrl(
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api/v1'
-);
 
 const route = useRoute();
 const { t } = useI18n();
@@ -1016,38 +1010,15 @@ async function fetchSeriesPlayData(showId: string, generation: number): Promise<
 }
 
 async function fetchProgressSafely(id: string, generation: number): Promise<void> {
-  const token = readPersistedToken();
-
-  if (!token) {
+  if (!readPersistedToken()) {
     progress.value = null;
     return;
   }
 
+  // Progress is optional: getMediaProgressSilent maps 401/403/404 to
+  // null without touching the session, and other failures land here.
   try {
-    const response = await fetch(`${API_BASE_URL}/media/${encodeURIComponent(id)}/progress`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (generation !== fetchGeneration) return;
-
-    // Progress is optional. Authorization failures here must not invalidate the
-    // whole user session because some media records may not expose progress.
-    if (response.status === 401 || response.status === 403 || response.status === 404) {
-      progress.value = null;
-      return;
-    }
-
-    if (!response.ok) {
-      progress.value = null;
-      return;
-    }
-
-    const payload = await response.json();
-    const nextProgress = normalizeProgressResponse(payload);
+    const nextProgress = await getMediaProgressSilent(id);
 
     if (generation !== fetchGeneration) return;
 
@@ -1096,25 +1067,6 @@ function normalizeMediaItem(value: unknown): MediaItem {
   return value as MediaItem;
 }
 
-function normalizeProgressResponse(value: unknown): ProgressState | null {
-  const data = isRecord(value) && 'data' in value ? value.data : value;
-
-  if (!isRecord(data)) return null;
-
-  const position = Number(data.position);
-  const duration = Number(data.duration);
-
-  if (!Number.isFinite(position) || !Number.isFinite(duration)) {
-    return null;
-  }
-
-  return {
-    position,
-    duration,
-    finished: Boolean(data.finished),
-  };
-}
-
 function normalizeStatus(status: unknown): MediaStatus {
   switch (status) {
     case STATUS_WANT:
@@ -1151,10 +1103,6 @@ function readPersistedToken(): string | null {
   if (typeof window === 'undefined') return null;
 
   return window.localStorage.getItem('token');
-}
-
-function normalizeBaseUrl(value: string): string {
-  return value.replace(/\/+$/, '');
 }
 
 function isFiniteNumber(value: unknown): value is number {

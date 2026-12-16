@@ -483,6 +483,7 @@ import {
   getExternalSubtitleText,
   getExternalSubtitles,
   getMediaDetail,
+  getMediaProgressSilent,
   setMediaProgress,
   playExternalMedia,
 } from '@/api/library';
@@ -494,6 +495,12 @@ import {
   pickDefaultExternalSubtitle,
 } from '@/lib/player/externalSubtitle';
 import { pickDefaultAudioTrack } from '@/lib/player/audioTrack';
+import {
+  buildProgressPayload,
+  progressBucket,
+  resumePosition,
+  shouldSaveProgress,
+} from '@/lib/player/playbackProgress';
 import {
   probePlaybackCapability,
   probeWebGL2InWorker,
@@ -587,7 +594,13 @@ const seekBarEl = ref<HTMLElement | null>(null);
 
 let browserPlayer: LiberikaPlayer | null = null;
 const externalSubtitleTexts = new Map<number, string>();
-let markedPlayed = false;
+// Playback-progress tracking: the item the active player was opened
+// for (the route id may already point at the next episode during a
+// switch teardown), the last 10s bucket persisted, and the item whose
+// finished state a teardown flush must not overwrite.
+let progressItemId = '';
+let lastSavedBucket = -1;
+let finishedSavedForId: string | null = null;
 
 const RATE_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 const pipSupported =
@@ -674,15 +687,37 @@ function updateMediaInfo(info: MediaInfo): void {
   duration.value = Number.isFinite(info.duration) ? info.duration : 0;
 }
 
-async function markPlayed(): Promise<void> {
-  if (markedPlayed || !mediaId.value || userStore.isGuest) return;
+function resetProgressTracking(): void {
+  lastSavedBucket = -1;
+  finishedSavedForId = null;
+}
 
-  markedPlayed = true;
-  try {
-    await setMediaProgress(mediaId.value, { played: true });
-  } catch (err) {
-    console.warn('[player] failed to update playback progress:', err);
+/**
+ * Persist the current position (best-effort, mirroring the native
+ * player's policy). The server derives the watching/watched status
+ * from position+finished, so no separate played call is needed —
+ * the old {played:true} shorthand also reset the saved position to
+ * 0, which would have wiped the resume point on every play.
+ */
+function savePlaybackProgress(finished: boolean): void {
+  const id = progressItemId || mediaId.value;
+  if (!id || !browserPlayer || userStore.isGuest) return;
+  if (finished) {
+    if (finishedSavedForId === id) return;
+    finishedSavedForId = id;
+  } else if (finishedSavedForId === id) {
+    return; // a teardown flush must not overwrite the finished write
   }
+  const payload = buildProgressPayload(currentTime.value, duration.value, finished);
+  if (payload.duration <= 0) return;
+  void setMediaProgress(id, payload).catch((err) => {
+    console.warn('[player] failed to save playback progress:', err);
+  });
+  if (!finished) lastSavedBucket = progressBucket(payload.position);
+}
+
+function onPageHideFlush(): void {
+  savePlaybackProgress(false);
 }
 
 async function initializeBrowserPlayback(autoplay = false): Promise<void> {
@@ -698,6 +733,8 @@ async function initializeBrowserPlayback(autoplay = false): Promise<void> {
   ready.value = false;
   statusMessage.value = t('player.loadingPlayer');
   rate.value = 1;
+  progressItemId = id;
+  resetProgressTracking();
 
   try {
     const item = await getMediaDetail(id);
@@ -728,21 +765,25 @@ async function initializeBrowserPlayback(autoplay = false): Promise<void> {
     );
     player.addEventListener('timeupdate', (event) => {
       const seconds = (event as CustomEvent<number>).detail;
-      if (Number.isFinite(seconds)) currentTime.value = seconds;
+      if (Number.isFinite(seconds)) {
+        currentTime.value = seconds;
+        if (shouldSaveProgress(lastSavedBucket, seconds)) savePlaybackProgress(false);
+      }
     });
     player.addEventListener('play', () => {
       playing.value = true;
-      void markPlayed();
       statusMessage.value = '';
       pokeControls();
     });
     player.addEventListener('pause', () => {
       playing.value = false;
+      savePlaybackProgress(false);
       showControls();
     });
     player.addEventListener('ended', () => {
       playing.value = false;
       currentTime.value = duration.value;
+      savePlaybackProgress(true);
       showControls();
       const next = nextEpisode.value;
       if (next) void goToEpisode(next.id);
@@ -771,6 +812,19 @@ async function initializeBrowserPlayback(autoplay = false): Promise<void> {
         console.warn('[player] failed to apply default audio track:', err);
       }
     }
+    // Resume where the viewer left off (progress written by any
+    // client). Best-effort: a failed read/seek starts from the top.
+    try {
+      const saved = await getMediaProgressSilent(id);
+      const target = resumePosition(saved);
+      if (target !== null) {
+        await player.seek(target);
+        currentTime.value = target;
+        lastSavedBucket = progressBucket(target);
+      }
+    } catch (err) {
+      console.warn('[player] failed to resume saved position:', err);
+    }
     ready.value = true;
     statusMessage.value = t('player.readyToPlay');
     if (item.type === 'episode' && item.show_id) {
@@ -789,6 +843,10 @@ async function initializeBrowserPlayback(autoplay = false): Promise<void> {
 }
 
 async function destroyBrowserPlayer(replaceCanvas: boolean): Promise<void> {
+  // Flush the position for the item this player was opened for
+  // before any state resets (episode switches already changed the
+  // route, so progressItemId — not mediaId — names the target).
+  savePlaybackProgress(false);
   const player = browserPlayer;
   browserPlayer = null;
   ready.value = false;
@@ -837,7 +895,6 @@ async function fetchSiblingEpisodes(showId: string, forId: string): Promise<void
 async function goToEpisode(id: string): Promise<void> {
   if (!id || id === mediaId.value || switchingEpisode) return;
   switchingEpisode = true;
-  markedPlayed = false;
   try {
     await router.replace(`/play/${id}`);
     await destroyBrowserPlayer(true);
@@ -850,7 +907,6 @@ async function goToEpisode(id: string): Promise<void> {
 function reloadCurrentMedia(): void {
   error.value = '';
   loading.value = true;
-  markedPlayed = false;
 
   void (async () => {
     await destroyBrowserPlayer(true);
@@ -1536,6 +1592,7 @@ function formatExternalSubtitleLabel(sub: ExternalSubtitle): string {
 
 onMounted(async () => {
   document.addEventListener('fullscreenchange', onFullscreenChange);
+  window.addEventListener('pagehide', onPageHideFlush);
   const missing = [...probePlaybackCapability().missing];
   if (missing.length === 0) {
     const workerWebGL2 = await probeWebGL2InWorker();
@@ -1563,6 +1620,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange);
+  window.removeEventListener('pagehide', onPageHideFlush);
   clearTimeout(gestureTimer);
   clearTimeout(gestureIndicatorTimer);
   void destroyBrowserPlayer(false);
