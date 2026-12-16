@@ -4,7 +4,12 @@
  * input, missing numbers, and a current episode absent from the list.
  */
 import { describe, it, expect } from 'vitest';
-import { findAdjacentEpisodes, formatEpisodeCode, sortEpisodes } from '@/lib/episodeNavigation';
+import {
+  findAdjacentEpisodes,
+  formatEpisodeCode,
+  resolveSeriesPlayTarget,
+  sortEpisodes,
+} from '@/lib/episodeNavigation';
 
 function ep(id: string, season?: number | null, episode?: number | null) {
   return { id, season, episode };
@@ -72,5 +77,55 @@ describe('formatEpisodeCode', () => {
     expect(formatEpisodeCode(ep('x', 1, null))).toBe('S01');
     expect(formatEpisodeCode(ep('x', null, 4))).toBe('E04');
     expect(formatEpisodeCode(ep('x'))).toBe('');
+  });
+});
+
+describe('resolveSeriesPlayTarget', () => {
+  const mk = (id: string, season: number, episode: number, user_status?: string) => ({
+    id,
+    season,
+    episode,
+    user_status,
+    show_id: 'show1',
+  });
+  const cont = (id: string, show_id: string) => ({ id, show_id });
+
+  const eps = [
+    mk('s1e2', 1, 2),
+    mk('sp1', 0, 1),
+    mk('s1e1', 1, 1, 'watched'),
+    mk('s1e3', 1, 3),
+    mk('s2e1', 2, 1),
+  ];
+
+  it('prefers the in-progress episode for this show', () => {
+    expect(resolveSeriesPlayTarget('show1', eps, [cont('s1e3', 'show1')])).toBe('s1e3');
+  });
+
+  it('ignores in-progress entries from other shows, then picks next after watched', () => {
+    expect(resolveSeriesPlayTarget('show1', eps, [cont('s1e3', 'other')])).toBe('s1e2');
+  });
+
+  it('falls back to S1E1 skipping specials when nothing is watched', () => {
+    const fresh = [mk('s1e2', 1, 2), mk('sp1', 0, 1), mk('s1e1', 1, 1)];
+    expect(resolveSeriesPlayTarget('show1', fresh, [])).toBe('s1e1');
+  });
+
+  it('replays from S1E1 when everything is watched', () => {
+    const all = [
+      mk('sp1', 0, 1, 'watched'),
+      mk('s1e1', 1, 1, 'watched'),
+      mk('s1e2', 1, 2, 'watched'),
+    ];
+    expect(resolveSeriesPlayTarget('show1', all, [])).toBe('s1e1');
+  });
+
+  it('uses the first special when only specials exist', () => {
+    expect(resolveSeriesPlayTarget('show1', [mk('sp2', 0, 2), mk('sp1', 0, 1)], [])).toBe('sp1');
+  });
+
+  it('returns empty for a show without episodes and ignores stale continue entries', () => {
+    expect(resolveSeriesPlayTarget('show1', [], [])).toBe('');
+    expect(resolveSeriesPlayTarget('show1', eps, [cont('gone', 'show1')])).toBe('s1e2');
   });
 });

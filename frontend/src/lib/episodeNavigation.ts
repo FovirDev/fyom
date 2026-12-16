@@ -47,3 +47,37 @@ export function formatEpisodeCode(episode: EpisodeRef): string {
   }
   return parts.join(' ');
 }
+
+export interface SeriesEpisodeRef extends EpisodeRef {
+  user_status?: string;
+  show_id?: string;
+}
+
+// Pick the episode to play from a series detail page (mirrors the
+// desktop native player's resolveShowPlayTarget): the newest
+// in-progress episode for the show, else the next episode after
+// the last watched one, else S1E1 (first regular-season episode;
+// specials only when no regular episode exists). Returns '' when
+// the show has no episodes.
+export function resolveSeriesPlayTarget<T extends SeriesEpisodeRef>(
+  showId: string,
+  episodes: readonly T[],
+  continueItems: readonly T[]
+): string {
+  if (episodes.length === 0) return '';
+  const sorted = sortEpisodes(episodes);
+  const inShow = new Set(sorted.map((episode) => episode.id));
+  for (const entry of continueItems) {
+    if (entry.show_id === showId && inShow.has(entry.id)) return entry.id;
+  }
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i].user_status === 'watched') {
+      if (i + 1 < sorted.length) return sorted[i + 1].id;
+      break;
+    }
+  }
+  for (const episode of sorted) {
+    if (numberKey(episode.season) >= 1) return episode.id;
+  }
+  return sorted[0].id;
+}

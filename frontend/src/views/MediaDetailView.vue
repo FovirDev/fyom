@@ -65,7 +65,9 @@
           <div class="facts">
             <span v-if="item.year">{{ item.year }}</span>
 
-            <span v-if="item.type === 'episode' && item.aired">{{ formatDateForLocale(item.aired, item.aired) }}</span>
+            <span v-if="item.type === 'episode' && item.aired">{{
+              formatDateForLocale(item.aired, item.aired)
+            }}</span>
 
             <span v-if="item.mpaa" class="mpaa-badge">
               {{ item.mpaa }}
@@ -118,8 +120,8 @@
             </component>
           </div>
 
-          <div v-if="canPlayItem" class="action-row">
-            <router-link :to="`/play/${item.id}`" class="play-btn">
+          <div v-if="canPlayItem || canPlayShow" class="action-row">
+            <router-link :to="`/play/${playTargetId}`" class="play-btn">
               <span class="play-text">{{ playLabel }}</span>
             </router-link>
             <button
@@ -133,9 +135,10 @@
               {{ $t('player.externalPlay') }}
             </button>
           </div>
-          <p v-if="codecUnsupported && canPlayItem" class="codec-hint">{{ $t('player.codecUnsupportedHint') }}</p>
-          
-          
+          <p v-if="codecUnsupported && canPlayItem" class="codec-hint">
+            {{ $t('player.codecUnsupportedHint') }}
+          </p>
+
           <section
             v-if="versionOptions.length > 0"
             class="versions-section"
@@ -153,7 +156,11 @@
               {{ versionLabel(version) }}
             </button>
           </section>
-          <section v-if="showExternalPicker && !userStore.isGuest" class="versions-section" aria-label="External players">
+          <section
+            v-if="showExternalPicker && !userStore.isGuest"
+            class="versions-section"
+            aria-label="External players"
+          >
             <button
               v-for="player in externalPlayers"
               :key="player.id"
@@ -228,11 +235,7 @@
           <div v-for="row in detailRows" :key="row.label" class="detail-row">
             <dt class="detail-label">{{ row.label }}</dt>
             <dd class="detail-values">
-              <span
-                v-for="(value, index) in row.values"
-                :key="value + index"
-                class="genre-tag"
-              >
+              <span v-for="(value, index) in row.values" :key="value + index" class="genre-tag">
                 {{ value }}
               </span>
             </dd>
@@ -242,11 +245,7 @@
 
       <section v-if="item.type === 'episode'" class="episode-detail-section">
         <div v-if="prevEpisode || nextEpisode" class="episode-nav">
-          <router-link
-            v-if="prevEpisode"
-            :to="`/media/${prevEpisode.id}`"
-            class="episode-nav-btn"
-          >
+          <router-link v-if="prevEpisode" :to="`/media/${prevEpisode.id}`" class="episode-nav-btn">
             <span class="episode-nav-label">← {{ $t('library.previousEpisode') }}</span>
             <span class="episode-nav-title">{{ episodeNavText(prevEpisode) }}</span>
           </router-link>
@@ -392,6 +391,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import {
+  getContinueWatching,
   getEpisodes,
   getExternalPlayers,
   getMediaDetail,
@@ -400,7 +400,11 @@ import {
 } from '@/api/library';
 import type { ExternalPlayerInfo, MediaRatingItem } from '@/api/library';
 import EpisodeList from '@/components/EpisodeList.vue';
-import { findAdjacentEpisodes, formatEpisodeCode } from '@/lib/episodeNavigation';
+import {
+  findAdjacentEpisodes,
+  formatEpisodeCode,
+  resolveSeriesPlayTarget,
+} from '@/lib/episodeNavigation';
 import { externalIdLinks } from '@/lib/externalIds';
 import { resolveOverviewDisplay } from '@/lib/overviewDisplay';
 import { getSafeApiErrorMessage, isRecord } from '@/lib/api/errors';
@@ -542,6 +546,8 @@ const posterFailed = ref(false);
 const logoFailed = ref(false);
 const overviewExpanded = ref(false);
 const siblingEpisodes = ref<MediaItem[]>([]);
+const seriesEpisodes = ref<MediaItem[]>([]);
+const seriesContinue = ref<MediaItem[]>([]);
 const failedThumbs = ref<Set<string>>(new Set());
 
 function thumbKey(actor: CastMember): string {
@@ -614,7 +620,7 @@ async function launchExternal(playerId: string): Promise<void> {
   if (!item.value) return;
   externalBusy.value = true;
   try {
-    await playExternalMedia(item.value.id, playerId);
+    await playExternalMedia(playTargetId.value, playerId);
     localStorage.setItem('fyom-external-player', playerId);
     preferredPlayerId.value = playerId;
     statusError.value = '';
@@ -659,11 +665,26 @@ const posterInitial = computed(() => getInitial(item.value?.title || 'F'));
 const canPlayItem = computed(() => {
   return item.value?.type !== 'show';
 });
+const seriesPlayTargetId = computed(() => {
+  if (item.value?.type !== 'show') return '';
+  return resolveSeriesPlayTarget(item.value.id, seriesEpisodes.value, seriesContinue.value);
+});
+const seriesTargetInProgress = computed(() => {
+  if (!seriesPlayTargetId.value) return false;
+  return seriesContinue.value.some((entry) => entry.id === seriesPlayTargetId.value);
+});
+const canPlayShow = computed(() => {
+  return item.value?.type === 'show' && seriesPlayTargetId.value !== '';
+});
+const playTargetId = computed(() => {
+  if (canPlayShow.value) return seriesPlayTargetId.value;
+  return item.value?.id ?? '';
+});
 const canExternal = computed(() => {
   if (!isDesktopMode()) {
     return false;
   }
-  return canPlayItem.value;
+  return canPlayItem.value || canPlayShow.value;
 });
 const codecUnsupported = ref(false);
 let codecProbeRun = 0;
@@ -773,7 +794,7 @@ const detailRows = computed<DetailRow[]>(() => {
       label: t('library.ratings'),
       values: media.ratings.map(
         (rating) =>
-          `${rating.name} ${formatRating(rating.value)}${rating.max ? `/${formatRating(rating.max)}` : ''}${rating.votes ? ` (${formatNumber(rating.votes)})` : ''}`,
+          `${rating.name} ${formatRating(rating.value)}${rating.max ? `/${formatRating(rating.max)}` : ''}${rating.votes ? ` (${formatNumber(rating.votes)})` : ''}`
       ),
     });
   }
@@ -836,7 +857,7 @@ const visibleGuestStars = computed(() => {
 });
 
 const overviewDisplay = computed(() =>
-  resolveOverviewDisplay(item.value?.overview, item.value?.outline),
+  resolveOverviewDisplay(item.value?.overview, item.value?.outline)
 );
 
 const overviewNeedsExpand = computed(() => {
@@ -844,7 +865,7 @@ const overviewNeedsExpand = computed(() => {
 });
 
 const externalLinks = computed(() =>
-  item.value ? externalIdLinks(item.value.unique_ids, item.value.type) : [],
+  item.value ? externalIdLinks(item.value.unique_ids, item.value.type) : []
 );
 
 const hasProgress = computed(() => {
@@ -872,6 +893,7 @@ const resumeLabel = computed(() => {
 });
 
 const playLabel = computed(() => {
+  if (canPlayShow.value && seriesTargetInProgress.value) return t('library.resume');
   if (progress.value?.finished) return t('library.playAgain');
   if (hasProgress.value) return t('library.resume');
   return t('library.play');
@@ -930,6 +952,8 @@ async function fetchMediaDetail(id: string): Promise<void> {
   statusError.value = '';
   item.value = null;
   siblingEpisodes.value = [];
+  seriesEpisodes.value = [];
+  seriesContinue.value = [];
   failedThumbs.value = new Set();
   progress.value = null;
   userStatus.value = STATUS_NONE;
@@ -957,6 +981,9 @@ async function fetchMediaDetail(id: string): Promise<void> {
     if (normalizedItem.type === 'episode' && normalizedItem.show_id) {
       void fetchSiblingEpisodes(normalizedItem.show_id, generation);
     }
+    if (normalizedItem.type === 'show') {
+      void fetchSeriesPlayData(normalizedItem.id, generation);
+    }
   } catch (unknownError) {
     if (generation !== fetchGeneration) return;
 
@@ -979,6 +1006,13 @@ async function fetchSiblingEpisodes(showId: string, generation: number): Promise
     // Prev/next navigation is best-effort: a failed list hides it.
     if (generation === fetchGeneration) siblingEpisodes.value = [];
   }
+}
+
+async function fetchSeriesPlayData(showId: string, generation: number): Promise<void> {
+  const [epRes, contRes] = await Promise.allSettled([getEpisodes(showId), getContinueWatching()]);
+  if (generation !== fetchGeneration) return;
+  seriesEpisodes.value = epRes.status === 'fulfilled' ? epRes.value : [];
+  seriesContinue.value = contRes.status === 'fulfilled' ? contRes.value.items : [];
 }
 
 async function fetchProgressSafely(id: string, generation: number): Promise<void> {
@@ -1831,7 +1865,6 @@ a.external-id-chip:hover {
   font-size: 12px;
   font-weight: 900;
 }
-
 
 .collection-info {
   display: flex;
