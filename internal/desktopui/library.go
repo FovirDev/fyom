@@ -167,7 +167,7 @@ func (a *App) libraryPage() {
 			picked := ui.NewSignal("")
 			ui.GridView(st.items, func(m client.MediaItem) string { return m.ID }, func(m client.MediaItem, _ ui.ListRow) {
 				a.mediaCell(m)
-			}).CellSize(150, 248).Select(picked).ItemLabel(func(m client.MediaItem) string { return m.Title }).
+			}).CellSize(150, 300).Select(picked).ItemLabel(func(m client.MediaItem) string { return m.Title }).
 				OnActivate(func(m client.MediaItem) { a.openMedia(m.ID) }).Label("library").
 				Style(s.Grow(1), s.Height(0), s.Gap(10), s.Padding(4))
 		})

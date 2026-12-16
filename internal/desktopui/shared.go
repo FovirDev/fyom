@@ -52,6 +52,16 @@ func yearText(item *client.MediaItem) string {
 
 // metaLine joins year, type and duration for compact display.
 func (a *App) metaLine(item *client.MediaItem) string {
+	return a.metaLineMode(item, true)
+}
+
+// cardMetaLine joins year and type only, for Library/Home cards
+// (no duration on cards; detail and player pages keep it via metaLine).
+func (a *App) cardMetaLine(item *client.MediaItem) string {
+	return a.metaLineMode(item, false)
+}
+
+func (a *App) metaLineMode(item *client.MediaItem, includeDuration bool) string {
 	parts := []string{}
 	if y := yearText(item); y != "" {
 		parts = append(parts, y)
@@ -64,7 +74,7 @@ func (a *App) metaLine(item *client.MediaItem) string {
 	case "episode":
 		parts = append(parts, a.T("detail.episodes"))
 	}
-	if item.Duration != nil && *item.Duration != 0 {
+	if includeDuration && item.Duration != nil && *item.Duration != 0 {
 		// Catalog duration is runtime in minutes (NFO).
 		parts = append(parts, clock(*item.Duration*60))
 	}
@@ -77,10 +87,12 @@ var posterBox = s.Of(s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth
 // placeholder until the bitmap arrives. maxSide bounds the decode.
 func (a *App) posterView(url string, maxSide int, width, height s.Length) {
 	sig := a.posterSignal(url, maxSide)
-	ui.Box().Style(posterBox, s.Width(width), s.Height(height)).Children(func() {
+	ui.Box().Style(posterBox, s.Width(width), s.Height(height)).PassThrough(true).Children(func() {
 		ui.Dynamic(func() {
 			if bmp := sig.Get(); bmp != nil {
-				ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+				// PassThrough: the image must not swallow presses, or
+				// grid cells showing it can never be clicked/activated.
+				ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true)
 			}
 		})
 	})
@@ -90,9 +102,9 @@ func (a *App) posterView(url string, maxSide int, width, height s.Length) {
 func (a *App) mediaCell(item client.MediaItem) {
 	m := item
 	ui.Column().Style(s.Gap(6), s.MinWidth(0)).Children(func() {
-		a.posterView(m.Poster(), 480, s.Fill, 190)
+		a.posterView(m.Poster(), 480, 150, 225)
 		ui.Text(m.Title).Style(s.FontSize(13), s.FontWeight(s.Bold), s.MaxLines(1))
-		ui.Text(a.metaLine(&m)).Style(smallMuted)
+		ui.Text(a.cardMetaLine(&m)).Style(smallMuted)
 		if st := m.UserStatus; st != "" && st != "none" {
 			ui.Text(a.T("status." + st)).Style(smallMuted)
 		}
