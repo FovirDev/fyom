@@ -143,6 +143,34 @@ func TestListAndFetchBytes(t *testing.T) {
 	}
 }
 
+// The detail fields the web UI renders (logo, dates, collection) must
+// survive decoding so the native UI can show them too.
+func TestMediaItemDetailFieldsDecode(t *testing.T) {
+	var item MediaItem
+	err := json.Unmarshal([]byte(`{
+		"id":"m1","logo_url":"/api/v1/media/m1/logo?token=x",
+		"country_code":"US","custom_rating":"PG-13","collection_number":"42",
+		"end_date":"2024-12-31","release_date":"2024-01-02",
+		"date_added":"2025-01-01T00:00:00Z","last_played":"2025-06-01T00:00:00Z",
+		"playcount":3,"set_overview":"All films."
+	}`), &item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := item.Logo(); got != "/api/v1/media/m1/logo?token=x" {
+		t.Fatalf("Logo() = %q", got)
+	}
+	if item.CountryCode != "US" || item.CustomRating != "PG-13" || item.CollectionNumber != "42" ||
+		item.EndDate != "2024-12-31" || item.ReleaseDate != "2024-01-02" ||
+		item.DateAdded != "2025-01-01T00:00:00Z" || item.LastPlayed != "2025-06-01T00:00:00Z" ||
+		item.Playcount != 3 || item.SetOverview != "All films." {
+		t.Fatalf("detail fields not decoded: %+v", item)
+	}
+	if got := (&MediaItem{}).Logo(); got != "" {
+		t.Fatalf("empty Logo() = %q, want \"\"", got)
+	}
+}
+
 func TestRemoteTransport(t *testing.T) {
 	srv := httptest.NewServer(fakeAPI(t))
 	defer srv.Close()

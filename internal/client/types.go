@@ -150,8 +150,17 @@ type MediaItem struct {
 	LogoURL           *string           `json:"logo_url,omitempty"`
 	Aired             string            `json:"aired,omitempty"`
 	Language          string            `json:"language,omitempty"`
+	CountryCode       string            `json:"country_code,omitempty"`
+	CustomRating      string            `json:"custom_rating,omitempty"`
+	CollectionNumber  string            `json:"collection_number,omitempty"`
+	EndDate           string            `json:"end_date,omitempty"`
+	ReleaseDate       string            `json:"release_date,omitempty"`
 	OriginalTitle     string            `json:"original_title,omitempty"`
 	UserRating        *float64          `json:"user_rating,omitempty"`
+	DateAdded         string            `json:"date_added,omitempty"`
+	LastPlayed        string            `json:"last_played,omitempty"`
+	Playcount         int               `json:"playcount,omitempty"`
+	SetOverview       string            `json:"set_overview,omitempty"`
 	Versions          []MediaVersion    `json:"versions,omitempty"`
 
 	// Continue-watching payloads only (GET /library/continue).
@@ -164,6 +173,9 @@ func (m *MediaItem) Poster() string { return deref(m.PosterURL) }
 
 // Backdrop returns the presigned backdrop URL or "".
 func (m *MediaItem) Backdrop() string { return deref(m.BackdropURL) }
+
+// Logo returns the presigned transparent-title-logo URL or "".
+func (m *MediaItem) Logo() string { return deref(m.LogoURL) }
 
 // Stream returns the stream URL for the item (or its default version's).
 func (m *MediaItem) Stream() string {
