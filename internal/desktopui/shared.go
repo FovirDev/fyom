@@ -104,7 +104,7 @@ func (a *App) posterView(url string, maxSide int, width, height s.Length) {
 // gradient by identity, so rebuilding one per render breaks state
 // comparisons. The hero fade ends at the theme Background (matched
 // per appearance) so the banner blends into the page below it with no
-// seam.
+// seam; player scrims fade video chrome over the picture.
 
 var heroFadeGradient = ui.LinearGradient{
 	Angle: 180, // top -> bottom
@@ -112,6 +112,34 @@ var heroFadeGradient = ui.LinearGradient{
 		{Color: s.LightDark(s.RGBA(255, 255, 255, 0), s.RGBA(24, 24, 27, 0)), At: 0},
 		{Color: s.LightDark(s.RGBA(255, 255, 255, 0.45), s.RGBA(24, 24, 27, 0.55)), At: 0.45},
 		{Color: s.LightDark(s.Hex("#ffffff"), s.Hex("#18181b")), At: 1},
+	},
+}
+
+var playerTopScrim = ui.LinearGradient{
+	Angle: 180,
+	Stops: []ui.GradientStop{
+		{Color: s.RGBA(0, 0, 0, 0.55), At: 0},
+		{Color: s.RGBA(0, 0, 0, 0), At: 1},
+	},
+}
+
+var playerBottomScrim = ui.LinearGradient{
+	Angle: 180,
+	Stops: []ui.GradientStop{
+		{Color: s.RGBA(0, 0, 0, 0), At: 0},
+		{Color: s.RGBA(0, 0, 0, 0.72), At: 1},
+	},
+}
+
+// playerBackdropFade is heroFadeGradient's counterpart on the
+// player's black page: the backdrop melts into black, not into the
+// theme background.
+var playerBackdropFade = ui.LinearGradient{
+	Angle: 180,
+	Stops: []ui.GradientStop{
+		{Color: s.RGBA(0, 0, 0, 0), At: 0},
+		{Color: s.RGBA(0, 0, 0, 0.55), At: 0.5},
+		{Color: s.RGB(0, 0, 0), At: 1},
 	},
 }
 

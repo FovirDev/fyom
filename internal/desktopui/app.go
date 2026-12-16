@@ -157,8 +157,12 @@ func (a *App) exitFullscreen() {
 	a.fullscreenSig.Set(false)
 }
 
-func (a *App) playerFullscreenActive() bool {
-	return a.fullscreenSig.Get() && strings.HasPrefix(a.router.Path(), "/play/")
+// playerChromeHidden reports whether the shell chrome (sidebar and
+// toolbar) stays out of the way: on the play route the video fills
+// the whole window, windowed or fullscreen (immersive playback; the
+// player page has its own back button and Esc handling).
+func (a *App) playerChromeHidden() bool {
+	return strings.HasPrefix(a.router.Path(), "/play/")
 }
 
 // Window returns the bound host window, or nil in tests.
@@ -333,11 +337,11 @@ func (a *App) centered(body func()) {
 // shellView is the signed-in layout: sidebar + routed page.
 func (a *App) shellView() {
 	ui.Row().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
-		ui.Show(func() bool { return !a.playerFullscreenActive() }, func() {
+		ui.Show(func() bool { return !a.playerChromeHidden() }, func() {
 			a.sidebar()
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Show(func() bool { return !a.playerFullscreenActive() }, func() {
+			ui.Show(func() bool { return !a.playerChromeHidden() }, func() {
 				ui.Toolbar(func() {
 					ui.BackButton(a.router)
 					ui.ForwardButton(a.router)

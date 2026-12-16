@@ -644,3 +644,19 @@ func TestDetailHeroLogoFallbackOnFetchFailure(t *testing.T) {
 		t.Fatalf("title fallback missing after failed logo fetch; texts=%q", tt.Texts())
 	}
 }
+
+// The play route hides the shell chrome (sidebar and toolbar) so the
+// video is immersive even windowed, not only in fullscreen.
+func TestPlayerRouteHidesShellChrome(t *testing.T) {
+	app := newTestApp()
+	tt := ui.NewTester(app.View, 1000, 760)
+	loginAs(t, tt, "alice", "secret")
+	app.router.Push("/play/m1")
+	waitForText(t, tt, "Open external player")
+	settle(tt, 90)
+	for _, gone := range []string{"Sign out", "Navigation", "fyom"} {
+		if tt.HasText(gone) {
+			t.Errorf("shell chrome text %q still visible on play route; texts=%q", gone, tt.Texts())
+		}
+	}
+}

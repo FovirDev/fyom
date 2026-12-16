@@ -508,16 +508,22 @@ func (a *App) playerPage(id string) {
 						}
 						if p == nil {
 							errText := loadErr.Get()
-							ui.Column().Style(s.Gap(14), s.Padding(28), s.MaxWidth(560)).Children(func() {
-								ui.Text(pb.detail.item.Title).Style(s.Of(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255))))
-								if errText != "" {
-									ui.Text(errText).Style(smallMuted)
-								}
-								ui.Text(func() string { return a.T("player.localNote") }).Style(s.TextColor(s.RGB(255, 255, 255)))
-								ui.PrimaryButton(func() string { return a.T("player.openExternal") }).Label("Open external player").
-									OnClick(external)
-								ui.Button(func() string { return a.T("player.close") }).Label("Close").
-									OnClick(func() { a.router.Back() })
+							// No embedded player (loading failed or none
+							// available): the blurred backdrop carries
+							// the page instead of flat black.
+							ui.Box().Style(s.Size(s.Fill)).Children(func() {
+								a.backdropLayersFade(pb.detail.item.Backdrop(), playerBackdropFade)
+								ui.Column().Style(s.Gap(14), s.Padding(28), s.MaxWidth(560)).Children(func() {
+									ui.Text(pb.detail.item.Title).Style(s.Of(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255))))
+									if errText != "" {
+										ui.Text(errText).Style(smallMuted)
+									}
+									ui.Text(func() string { return a.T("player.localNote") }).Style(s.TextColor(s.RGB(255, 255, 255)))
+									ui.PrimaryButton(func() string { return a.T("player.openExternal") }).Label("Open external player").
+										OnClick(external)
+									ui.Button(func() string { return a.T("player.close") }).Label("Close").
+										OnClick(func() { a.router.Back() })
+								})
 							})
 							return
 						}
@@ -787,6 +793,15 @@ func (a *App) embeddedControls(p *mpvplayer.Player, snapSig *ui.Signal[*mpvplaye
 		a.toggleFullscreen()
 		poke()
 	}
+
+	// Gradient scrims behind the top and bottom chrome so titles and
+	// controls stay readable over bright frames; they fade with the
+	// chrome itself. Input passes through to the click-to-toggle
+	// layer below.
+	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(96),
+		ui.GradientFill(playerTopScrim), fade).PassThrough(true).IgnoreInput(true)
+	ui.Box().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(150),
+		ui.GradientFill(playerBottomScrim), fade).PassThrough(true).IgnoreInput(true)
 
 	// Center overlays: buffering spinner and big play/replay affordance.
 	ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).
