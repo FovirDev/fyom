@@ -360,6 +360,9 @@ func (a *App) playerPage(id string) {
 	}
 
 	saveProgress := func(pos, dur int, finished bool) {
+		if u := a.user.Peek(); u != nil && u.IsGuest() {
+			return // guests do not accumulate progress (server rejects writes too)
+		}
 		go func() {
 			_ = a.api.SetProgress(context.Background(), id, client.Progress{
 				Position: pos, Duration: dur, Finished: finished,
@@ -591,10 +594,7 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 	}
 	p, err := mpvplayer.New(playerOpts)
 	if err == nil {
-		var startAt time.Duration
-		if pb.detail.prog != nil && pb.detail.prog.Position != 0 {
-			startAt = time.Duration(pb.detail.prog.Position) * time.Second
-		}
+		startAt := resumeStartPosition(pb.detail.prog)
 		subPaths := make([]string, 0, len(pb.subtitles))
 		for _, sub := range pb.subtitles {
 			subPaths = append(subPaths, sub.Path)
@@ -620,6 +620,21 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 	}
 	snapSig.Set(&snap)
 	playerSig.Set(p)
+}
+
+// resumeStartPosition is where embedded playback starts for saved
+// progress: the saved position, or 0 when there is none, the item
+// was finished, or the position sits in the final 5% (replaying a
+// finished item must not land on its tail). Mirrors the web player's
+// resumePosition policy.
+func resumeStartPosition(prog *client.Progress) time.Duration {
+	if prog == nil || prog.Finished || prog.Position <= 0 {
+		return 0
+	}
+	if prog.Duration > 0 && prog.Position*100 >= prog.Duration*95 {
+		return 0
+	}
+	return time.Duration(prog.Position) * time.Second
 }
 
 func pinnedSnap(snap mpvplayer.Snapshot) bool {

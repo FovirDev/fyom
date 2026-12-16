@@ -63,8 +63,10 @@ func (a *App) continueRows(items []client.MediaItem) {
 				ui.Text(item.Title).Style(s.FontWeight(s.Bold), s.MaxLines(1))
 				a.progressBar(item.Position, dur)
 			})
+			// Resume directly: the embedded player seeks to the saved
+			// position on open, so no detail-page detour is needed.
 			ui.Button(func() string { return a.T("player.play") }).Label("Continue " + item.Title).
-				OnClick(func() { a.openMedia(item.ID) })
+				OnClick(func() { a.router.Push("/play/" + item.ID) })
 		})
 	}
 }

@@ -159,6 +159,10 @@ func (c *Client) Genres(ctx context.Context, p ListParams) ([]string, error) {
 }
 
 // ContinueWatching fetches GET /api/v1/library/continue (bare array payload).
+// On this endpoint the JSON duration is the saved progress duration in
+// seconds, shadowing the catalog runtime (minutes) every other
+// endpoint returns in the same MediaItem.Duration field — callers
+// must treat Duration as seconds here (and Position as seconds).
 func (c *Client) ContinueWatching(ctx context.Context) ([]MediaItem, error) {
 	var out []MediaItem
 	if err := c.call(ctx, http.MethodGet, "/api/v1/library/continue", nil, nil, &out); err != nil {

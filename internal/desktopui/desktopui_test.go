@@ -344,19 +344,30 @@ func TestLoginFlowShowsDashboardAndDetail(t *testing.T) {
 		t.Fatalf("expected alice signed in, got %+v", app.User())
 	}
 	waitForText(t, tt, "Film One")
+	// Let the route transition settle: mid-transition the incoming
+	// page is covered by the outgoing one for hit-testing.
+	settle(tt, 90)
+	// The continue button resumes playback directly (the player seeks
+	// to the saved position); with no resolver in this harness the
+	// player page falls back to the external-player actions.
 	if err := tt.Click("Continue Film One"); err != nil {
 		t.Fatalf("continue button: %v (texts=%q)", err, tt.Texts())
 	}
+	waitForText(t, tt, "Open external player")
+	settle(tt, 90) // let the route transition finish before clicking
+	// Back out to the dashboard and open the detail page from Recently
+	// added to cover the detail -> play path as well.
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("close player fallback: %v (texts=%q)", err, tt.Texts())
+	}
+	settle(tt, 90)
+	app.router.Push("/media/m1")
 	waitForText(t, tt, "A film about things.")
 	waitForText(t, tt, "Play with external player")
-	// Let the route transition settle: mid-transition the incoming
-	// page is covered by the outgoing one for hit-testing.
 	settle(tt, 90)
 	if err := tt.Click("Play"); err != nil {
 		t.Fatalf("click primary Play: %v texts=%q", err, tt.Texts())
 	}
-	// No resolver in this test harness: the embedded player is
-	// unavailable and its page falls back to the external player.
 	waitForText(t, tt, "Open external player")
 }
 

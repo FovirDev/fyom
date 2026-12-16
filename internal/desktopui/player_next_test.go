@@ -3,6 +3,7 @@ package desktopui
 import (
 	"context"
 	"testing"
+	"time"
 
 	mpvplayer "github.com/arixbit/mygo-player"
 	"github.com/fyom/fyom/internal/client"
@@ -103,6 +104,28 @@ func TestResolveShowPlayTarget(t *testing.T) {
 	// Continue entry not in the episode list is ignored.
 	if got := resolveShowPlayTarget("show1", eps, []client.MediaItem{cont("gone", "show1")}); got != "s1e2" {
 		t.Errorf("stale continue: got %q, want s1e2", got)
+	}
+}
+
+func TestResumeStartPosition(t *testing.T) {
+	cases := []struct {
+		name string
+		prog *client.Progress
+		want time.Duration
+	}{
+		{"nil", nil, 0},
+		{"no progress", &client.Progress{}, 0},
+		{"mid-item", &client.Progress{Position: 600, Duration: 3600}, 600 * time.Second},
+		{"finished", &client.Progress{Position: 600, Duration: 3600, Finished: true}, 0},
+		{"just before 95%", &client.Progress{Position: 3419, Duration: 3600}, 3419 * time.Second},
+		{"at 95%", &client.Progress{Position: 3420, Duration: 3600}, 0},
+		{"at end", &client.Progress{Position: 3600, Duration: 3600}, 0},
+		{"unknown duration resumes", &client.Progress{Position: 600}, 600 * time.Second},
+	}
+	for _, tc := range cases {
+		if got := resumeStartPosition(tc.prog); got != tc.want {
+			t.Errorf("%s: resumeStartPosition = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
