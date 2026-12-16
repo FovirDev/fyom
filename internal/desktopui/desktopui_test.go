@@ -1,10 +1,15 @@
 package desktopui
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +30,8 @@ type fakeAPI struct {
 	extPlayID     string
 	oidcEnabled   bool
 	oidcRedirect  string
+	// fetchBytes, when set, serves image bytes per URL (hero tests).
+	fetchBytes func(url string) ([]byte, error)
 }
 
 func (f *fakeAPI) SetToken(t string) { f.token = t }
@@ -123,6 +130,11 @@ func (f *fakeAPI) MediaDetail(_ context.Context, id string) (*client.MediaItem, 
 	for _, m := range fakeItems() {
 		if m.ID == id {
 			m.Overview = "A film about things."
+			m.BackdropURL = new("/backdrop/m1")
+			m.LogoURL = new("/logo/m1")
+			m.Tagline = "A tagline."
+			m.MPAA = "PG-13"
+			m.UserRating = new(4.5)
 			m.Genres = []string{"Drama"}
 			m.Versions = []client.MediaVersion{{ID: "m1", Label: "1080p", IsDefault: true}}
 			return &m, nil
@@ -165,7 +177,10 @@ func (f *fakeAPI) UpdatePreferences(_ context.Context, lang, audioLangs, subtitl
 	f.subtitlePref = subtitleLangs
 	return &client.User{ID: "u1", Username: "alice", Role: "user", PreferredLanguage: lang, PreferredAudioLangs: audioLangs, PreferredSubtitleLangs: subtitleLangs}, nil
 }
-func (f *fakeAPI) FetchBytes(context.Context, string) ([]byte, error) {
+func (f *fakeAPI) FetchBytes(_ context.Context, url string) ([]byte, error) {
+	if f.fetchBytes != nil {
+		return f.fetchBytes(url)
+	}
 	return nil, &client.APIError{Status: 404, Message: "no poster in test"}
 }
 
@@ -334,6 +349,9 @@ func TestLoginFlowShowsDashboardAndDetail(t *testing.T) {
 	}
 	waitForText(t, tt, "A film about things.")
 	waitForText(t, tt, "Play with external player")
+	// Let the route transition settle: mid-transition the incoming
+	// page is covered by the outgoing one for hit-testing.
+	settle(tt, 90)
 	if err := tt.Click("Play"); err != nil {
 		t.Fatalf("click primary Play: %v texts=%q", err, tt.Texts())
 	}
@@ -357,6 +375,13 @@ func loginAs(t *testing.T, tt *ui.Tester, username, password string) {
 		t.Fatal(err)
 	}
 	waitForText(t, tt, "Continue watching")
+}
+
+// settle advances enough frames for route transitions to finish.
+func settle(tt *ui.Tester, frames int) {
+	for i := 0; i < frames; i++ {
+		tt.Frame()
+	}
 }
 
 func waitFor(t *testing.T, tt *ui.Tester, what string, cond func() bool) {
@@ -532,4 +557,90 @@ func TestShowDetailExternalPlayResolvesEpisode(t *testing.T) {
 	waitForText(t, tt, "Play with external player")
 	clickWithScroll(t, tt, "Play with external player")
 	waitFor(t, tt, "external play targets first episode", func() bool { return fake.extPlayID == "ep1" })
+}
+
+func solidPNG(t *testing.T, w, h int, c color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// The immersive hero serves the backdrop, poster, and title logo;
+// once the logo bitmap lands it replaces the fallback title text.
+func TestDetailHeroLogoAndBackdrop(t *testing.T) {
+	red := solidPNG(t, 32, 32, color.RGBA{R: 255, A: 255})
+	blue := solidPNG(t, 8, 12, color.RGBA{B: 255, A: 255})
+	// Logo-sized source (downscaled to 720px by the image cache, then
+	// fit into 360x110 without upscaling).
+	green := solidPNG(t, 720, 360, color.RGBA{G: 255, A: 255})
+	fake := &fakeAPI{fetchBytes: func(url string) ([]byte, error) {
+		switch {
+		case strings.Contains(url, "backdrop"):
+			return red, nil
+		case strings.Contains(url, "logo"):
+			return green, nil
+		default:
+			return blue, nil
+		}
+	}}
+	app := NewApp(fake, &MemoryTokenStore{})
+	tt := ui.NewTester(app.View, 1000, 760)
+	loginAs(t, tt, "alice", "secret")
+	app.router.Push("/media/m1")
+	waitForText(t, tt, "A tagline.")
+	waitForText(t, tt, "2024 · Movies · PG-13 · ☆ 4.5")
+	// Title text is the logo fallback until the bitmap arrives.
+	waitForText(t, tt, "Film One")
+	waitFor(t, tt, "logo replaces title", func() bool { return !tt.HasText("Film One") })
+	settle(tt, 30)
+
+	img := tt.Image()
+	count := func(x0, y0, x1, y1 int, match func(color.RGBA) bool) int {
+		n := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				if match(img.RGBAAt(x, y)) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	// Backdrop red under the dark scrim fills the hero's top band.
+	if n := count(260, 60, 950, 280, func(c color.RGBA) bool { return c.R > 90 && c.G < 90 && c.B < 90 }); n < 1000 {
+		t.Errorf("backdrop pixels in hero top = %d, want >1000", n)
+	}
+	// Poster blue in its box at the hero's bottom-left.
+	if n := count(240, 200, 460, 480, func(c color.RGBA) bool { return c.B > 90 && c.R < 90 && c.G < 90 }); n < 1000 {
+		t.Errorf("poster pixels = %d, want >1000", n)
+	}
+	// Logo green in the meta column next to the poster (anywhere in
+	// the hero's right portion).
+	if n := count(400, 40, 980, 480, func(c color.RGBA) bool { return c.G > 90 && c.R < 90 && c.B < 90 }); n < 500 {
+		t.Errorf("logo pixels = %d, want >500", n)
+	}
+}
+
+// Without image bytes (404s), the hero falls back to plain title text
+// and the page stays usable.
+func TestDetailHeroLogoFallbackOnFetchFailure(t *testing.T) {
+	app := newTestApp()
+	tt := ui.NewTester(app.View, 1000, 760)
+	loginAs(t, tt, "alice", "secret")
+	app.router.Push("/media/m1")
+	waitForText(t, tt, "Film One")
+	waitForText(t, tt, "Play with external player")
+	settle(tt, 60)
+	if !tt.HasText("Film One") {
+		t.Fatalf("title fallback missing after failed logo fetch; texts=%q", tt.Texts())
+	}
 }

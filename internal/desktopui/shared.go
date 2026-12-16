@@ -98,6 +98,87 @@ func (a *App) posterView(url string, maxSide int, width, height s.Length) {
 	})
 }
 
+// --- Immersive gradient scrims ---
+//
+// Gradients must be package-level values: the style system compares a
+// gradient by identity, so rebuilding one per render breaks state
+// comparisons. The hero fade ends at the theme Background (matched
+// per appearance) so the banner blends into the page below it with no
+// seam.
+
+var heroFadeGradient = ui.LinearGradient{
+	Angle: 180, // top -> bottom
+	Stops: []ui.GradientStop{
+		{Color: s.LightDark(s.RGBA(255, 255, 255, 0), s.RGBA(24, 24, 27, 0)), At: 0},
+		{Color: s.LightDark(s.RGBA(255, 255, 255, 0.45), s.RGBA(24, 24, 27, 0.55)), At: 0.45},
+		{Color: s.LightDark(s.Hex("#ffffff"), s.Hex("#18181b")), At: 1},
+	},
+}
+
+func (a *App) backdropLayers(url string) { a.backdropLayersFade(url, heroFadeGradient) }
+
+// backdropLayersFade paints the immersive background stack into the
+// nearest positioned ancestor: blurred cover-fit backdrop, a uniform
+// dark scrim standing in for the web's brightness() filter, then the
+// given fade. All layers pass input through so content stacked above
+// them stays interactive. No-op without a URL.
+func (a *App) backdropLayersFade(url string, fade ui.Gradient) {
+	if url == "" {
+		return
+	}
+	sig := a.posterSignal(url, 1280)
+	// Scale slightly past the edges so the blur fade never shows a
+	// transparent rim (the web does the same with scale(1.03)).
+	ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill), s.Overflow(s.Clip), s.Blur(6), s.Scale(1.05)).
+		PassThrough(true).Children(func() {
+		ui.Dynamic(func() {
+			if bmp := sig.Get(); bmp != nil {
+				ui.Image(bmp).Fit(ui.Cover).ObjectPosition(0.5, 0.35).
+					Style(s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true)
+			}
+		})
+	})
+	ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill), s.Background(s.RGBA(8, 8, 14, 0.42))).
+		PassThrough(true)
+	ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill), ui.GradientFill(fade)).
+		PassThrough(true)
+}
+
+var heroTitleStyle = s.Of(s.FontSize(36), s.FontWeight(s.Bold), s.MaxLines(2))
+
+// logoView shows the transparent title-logo image (contain, at most
+// 360x110, left-aligned — mirroring the web's .logo-image), falling
+// back to the title text while the bitmap loads or when there is no
+// logo / it fails to load. The image signal cannot distinguish
+// loading from failure, so a failed logo simply keeps showing the
+// title — the web's fallback behavior, minus a brief title flash
+// before a loaded logo replaces it.
+func (a *App) logoView(url, fallback string) {
+	if url == "" {
+		ui.Text(fallback).Style(heroTitleStyle)
+		return
+	}
+	sig := a.posterSignal(url, 720)
+	ui.Dynamic(func() {
+		bmp := sig.Get()
+		if bmp == nil {
+			ui.Text(fallback).Style(heroTitleStyle)
+			return
+		}
+		// Size from the bitmap's intrinsic aspect, capped like the
+		// web's max-width/max-height (never upscaled): a Fill image
+		// inside a max-capped box collapses to zero height.
+		w, h := ui.ImageSize(bmp)
+		if w <= 0 || h <= 0 {
+			ui.Text(fallback).Style(heroTitleStyle)
+			return
+		}
+		scale := min(360/w, 110/h, 1)
+		ui.Image(bmp).Fit(ui.Contain).ObjectPosition(0, 0.5).
+			Style(s.Width(w*scale), s.Height(h*scale)).PassThrough(true)
+	})
+}
+
 // mediaCell is a grid cell: poster, title, meta line, status badge.
 func (a *App) mediaCell(item client.MediaItem) {
 	m := item

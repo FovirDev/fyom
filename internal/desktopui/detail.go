@@ -123,7 +123,9 @@ func (a *App) detailPage(id string) {
 	bundle := ui.NewAsync(func() string { return id }, func(ctx context.Context, key string) (*detailBundle, error) {
 		return a.fetchBundle(ctx, key)
 	})
-	ui.ScrollView().Style(pagePad).Children(func() {
+	// No page padding: the hero bleeds to the content edges and the
+	// body column carries its own padding (see detailBody).
+	ui.ScrollView().Style(s.Grow(1)).Children(func() {
 		ui.Errored(a.errorBox(), func() {
 			ui.Loading(a.loadingBox(), func() {
 				ui.Dynamic(func() {
@@ -176,16 +178,40 @@ func (a *App) detailBody(b *detailBundle) {
 		})
 	}
 
-	ui.Column().Style(s.Gap(16), s.MaxWidth(980)).Children(func() {
-		if item.Backdrop() != "" {
-			a.posterView(item.Backdrop(), 1280, s.Fill, 320)
+	playInternal := func() {
+		if item.Type == "show" {
+			target := resolveShowPlayTarget(item.ID, b.eps, b.cont)
+			if target == "" {
+				a.toast(a.T("detail.noEpisodes"))
+				return
+			}
+			a.router.Push("/play/" + target)
+			return
 		}
-		ui.Text(item.Title).Style(s.Of(s.FontSize(32), s.FontWeight(s.Bold)))
-		ui.Text(a.metaLine(item)).Style(muted)
+		target := item.ID
+		if v := versionID.Peek(); v != "" {
+			target = v
+		}
+		a.router.Push("/play/" + target)
+	}
+	var markPlayed func()
+	if !isGuest && item.Type != "show" {
+		markPlayed = func() {
+			a.mutate(func() error {
+				return a.api.MarkPlayed(context.Background(), item.ID)
+			}, func(err error) {
+				if err != nil {
+					a.toast(a.errText(err))
+					return
+				}
+				a.toast(a.T("common.saved"))
+			})
+		}
+	}
+	a.detailHero(item, playBusy, playInternal, playExternal, markPlayed)
+
+	ui.Column().Style(s.Gap(16), s.MaxWidth(980), s.Padding(24, 28)).Children(func() {
 		var facts []string
-		if item.Rating != nil {
-			facts = append(facts, fmt.Sprintf("★ %.1f", *item.Rating))
-		}
 		if len(item.Genres) != 0 {
 			facts = append(facts, strings.Join(item.Genres, ", "))
 		}
@@ -220,45 +246,6 @@ func (a *App) detailBody(b *detailBundle) {
 				}).Label("Version")
 			})
 		}
-		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			ui.PrimaryButton(func() string { return a.T("player.play") }).Label("Play").
-				OnClick(func() {
-					if item.Type == "show" {
-						target := resolveShowPlayTarget(item.ID, b.eps, b.cont)
-						if target == "" {
-							a.toast(a.T("detail.noEpisodes"))
-							return
-						}
-						a.router.Push("/play/" + target)
-						return
-					}
-					target := item.ID
-					if v := versionID.Peek(); v != "" {
-						target = v
-					}
-					a.router.Push("/play/" + target)
-				})
-			ui.Button(func() string {
-				if playBusy.Get() {
-					return a.T("detail.playing")
-				}
-				return a.T("detail.playExternal")
-			}).Label("Play with external player").Disabled(playBusy.Get).OnClick(playExternal)
-			if !isGuest && item.Type != "show" {
-				ui.Button(func() string { return a.T("detail.markPlayed") }).Label("Mark played").
-					OnClick(func() {
-						a.mutate(func() error {
-							return a.api.MarkPlayed(context.Background(), item.ID)
-						}, func(err error) {
-							if err != nil {
-								a.toast(a.errText(err))
-								return
-							}
-							a.toast(a.T("common.saved"))
-						})
-					})
-			}
-		})
 		foundPlayers := []string{}
 		for _, p := range b.players {
 			if p.Found {
@@ -320,6 +307,64 @@ func (a *App) detailBody(b *detailBundle) {
 				}
 			})
 		}
+	})
+}
+
+// detailHero is the immersive banner at the top of the detail page:
+// blurred backdrop fades into the page background (backdropLayers),
+// with the poster, title logo (or image, when loaded), tagline,
+// facts, and playback actions anchored to its bottom edge — the
+// native counterpart of the web's fixed .backdrop hero. onMarkPlayed
+// is nil when marking played does not apply (guests, shows).
+func (a *App) detailHero(item *client.MediaItem, playBusy *ui.Signal[bool], onPlay, onExternal, onMarkPlayed func()) {
+	ui.Box().Style(s.Width(s.Fill), s.Height(430), s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
+		a.backdropLayers(item.Backdrop())
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(24, 28)).Children(func() {
+			ui.Row().Style(s.Gap(28), s.Align(s.End)).Children(func() {
+				if item.Poster() != "" {
+					a.posterView(item.Poster(), 480, 150, 225)
+				}
+				ui.Column().Style(s.Gap(10), s.Grow(1), s.MinWidth(0)).Children(func() {
+					a.logoView(item.Logo(), item.Title)
+					if item.Tagline != "" {
+						ui.Text(item.Tagline).Style(s.Of(s.FontSize(14), s.Italic(true), s.TextColor(s.Palette.Accent)))
+					}
+					var facts []string
+					if line := a.metaLine(item); line != "" {
+						facts = append(facts, line)
+					}
+					if item.MPAA != "" {
+						facts = append(facts, item.MPAA)
+					}
+					if item.Rating != nil {
+						facts = append(facts, fmt.Sprintf("★ %.1f", *item.Rating))
+					}
+					if item.UserRating != nil {
+						facts = append(facts, fmt.Sprintf("☆ %.1f", *item.UserRating))
+					}
+					if item.Type == "episode" && item.Aired != "" {
+						facts = append(facts, item.Aired)
+					}
+					if len(facts) != 0 {
+						ui.Text(strings.Join(facts, " · ")).Style(muted)
+					}
+					ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
+						ui.PrimaryButton(func() string { return a.T("player.play") }).Label("Play").
+							OnClick(onPlay)
+						ui.Button(func() string {
+							if playBusy.Get() {
+								return a.T("detail.playing")
+							}
+							return a.T("detail.playExternal")
+						}).Label("Play with external player").Disabled(playBusy.Get).OnClick(onExternal)
+						if onMarkPlayed != nil {
+							ui.Button(func() string { return a.T("detail.markPlayed") }).Label("Mark played").
+								OnClick(onMarkPlayed)
+						}
+					})
+				})
+			})
+		})
 	})
 }
 
