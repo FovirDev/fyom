@@ -11,14 +11,6 @@
       <div class="poster-wrap">
         <img v-if="posterUrl" :src="posterUrl" :alt="item.title" loading="lazy" />
         <div v-else class="poster-fallback">{{ item.title?.[0] ?? '?' }}</div>
-        <div
-          v-if="item.user_status && item.user_status !== 'none'"
-          class="status-icon"
-          :class="item.user_status"
-          @click.stop="cycleStatus"
-        >
-          {{ statusEmoji }}
-        </div>
         <span v-if="libraryName" class="library-tag">{{ libraryName }}</span>
         <div v-if="hovered" class="hover-overlay">
           <button class="play-icon" @click.stop="play">▶</button>
@@ -44,19 +36,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
-import { useUserStore } from '@/stores/user';
-import { useNotifications } from '@/composables/useNotifications';
-import {
-  setMediaStatus,
-  STATUS_NONE,
-  STATUS_WANT,
-  STATUS_WATCHING,
-  STATUS_WATCHED,
-  STATUS_DROPPED,
-} from '@/api/library';
 import { resolveResourceUrl } from '@/lib/runtime/resource';
-const { notifyApiError } = useNotifications();
-const userStore = useUserStore();
 
 const props = defineProps<{
   item: {
@@ -70,9 +50,6 @@ const props = defineProps<{
     user_status?: string;
   };
   libraryName?: string;
-}>();
-const emit = defineEmits<{
-  (e: 'status-changed', id: string, status: string): void;
 }>();
 
 const router = useRouter();
@@ -94,37 +71,6 @@ const progressPercent = computed(() => {
   if (!props.item.position || !props.item.duration) return 0;
   return Math.min((props.item.position / props.item.duration) * 100, 100);
 });
-
-const statusEmoji = computed(() => {
-  switch (props.item.user_status) {
-    case STATUS_WANT:
-      return '✦';
-    case STATUS_WATCHING:
-      return '▶';
-    case STATUS_WATCHED:
-      return '✓';
-    case STATUS_DROPPED:
-      return '✕';
-    default:
-      return '';
-  }
-});
-
-const STATUS_CYCLE = [STATUS_NONE, STATUS_WANT, STATUS_WATCHING, STATUS_WATCHED, STATUS_DROPPED];
-
-async function cycleStatus() {
-  if (userStore.isGuest) return;
-  const current = props.item.user_status || STATUS_NONE;
-  const idx = STATUS_CYCLE.indexOf(current);
-  const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
-  try {
-    await setMediaStatus(props.item.id, next);
-    emit('status-changed', props.item.id, next);
-  } catch (err) {
-    console.error('[media-card] status update failed:', err);
-    notifyApiError(err, 'library.failedToUpdateStatus');
-  }
-}
 </script>
 
 <style scoped>
@@ -164,44 +110,6 @@ async function cycleStatus() {
   justify-content: center;
   font-size: 3rem;
   color: #555577;
-}
-
-.status-icon {
-  position: absolute;
-  top: var(--spacing-sm);
-  left: var(--spacing-sm);
-  width: var(--touch-target);
-  height: var(--touch-target);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-md);
-  z-index: 2;
-  cursor: pointer;
-  transition: all 0.15s;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-}
-
-.status-icon.want_to_watch {
-  background: rgba(33, 150, 243, 0.7);
-}
-
-.status-icon.watching {
-  background: rgba(108, 99, 255, 0.7);
-}
-
-.status-icon.watched {
-  background: rgba(76, 175, 80, 0.7);
-}
-
-.status-icon.dropped {
-  background: rgba(255, 107, 107, 0.7);
-}
-
-.status-icon:hover {
-  transform: scale(1.15);
 }
 
 .library-tag {
