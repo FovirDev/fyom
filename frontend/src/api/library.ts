@@ -313,6 +313,31 @@ function normalizeMediaListResponse(value: unknown): MediaListResponse {
   };
 }
 
+/**
+ * The continue-watching endpoint returns a bare array inside the
+ * envelope (unlike the paginated list endpoints' `{items,total}`),
+ * while callers consume `{items,total}`. Accept both shapes so the
+ * contract drift that made this list permanently empty cannot recur
+ * via shape alone; the Go client pins the bare-array shape.
+ */
+function normalizeContinueWatchingResponse(value: unknown): ContinueWatchingResponse {
+  const data = unwrapUnknownEnvelope(value);
+
+  if (Array.isArray(data)) {
+    return { items: data as MediaItem[], total: data.length };
+  }
+
+  if (isRecord(data) && Array.isArray(data.items)) {
+    const total = Number(data.total);
+    return {
+      items: data.items as MediaItem[],
+      total: Number.isFinite(total) ? total : (data.items as MediaItem[]).length,
+    };
+  }
+
+  return { items: [], total: 0 };
+}
+
 function normalizeProgress(value: unknown): MediaProgress | null {
   const data = unwrapUnknownEnvelope(value);
 
@@ -836,11 +861,14 @@ export async function getMediaByStatus(
 }
 
 export async function getContinueWatching(): Promise<ContinueWatchingResponse> {
-  return unwrap(
-    authRequest.get<ApiEnvelope<ContinueWatchingResponse>>('/library/continue', {
+  const response = await authRequest.get<ApiEnvelope<ContinueWatchingResponse>>(
+    '/library/continue',
+    {
       authFailureMode: 'soft',
-    })
+    }
   );
+
+  return normalizeContinueWatchingResponse(response.data);
 }
 
 /**
