@@ -17,7 +17,7 @@ let
     owner = "fyom-org";
     repo = "fyom";
     rev = "v${version}";
-    hash = lib.fakeHash; # filled for the v26.12.16-alpha-10 tag below
+    hash = "sha256-0y5s0iimlmwdqg0fmrflccb102z5f660k5bw4vnr865c6aximx0h";
   };
   effectiveSrc = if source != null then source else releasedSrc;
 
@@ -90,7 +90,7 @@ buildGoModule {
   inherit version;
   src = effectiveSrc;
 
-  vendorHash = "sha256-IO9hVyDjIBMU9oUkOYaISXznQUjPPhnRo3R/x4Godgw=";
+  vendorHash = "sha256-UwLIAp66bu/peUM2nI3HTYBemF37vtrkWnMSUQaVP+s=";
 
   # The Taskfile builds with CGO_ENABLED=0 (pure-Go SQLite via modernc).
   env.CGO_ENABLED = "0";
