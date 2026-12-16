@@ -14,6 +14,25 @@ import (
 	"github.com/fyom/fyom/internal/client"
 )
 
+// waitForTextReal waits on wall-clock time, not frame count: real
+// libmpv loading settles asynchronously, and how much real time 200
+// tester frames cover varies with window size and machine load (the
+// immersive full-window player renders a larger surface than the
+// sidebar-squeezed one did). The frame-based waits elsewhere cover
+// UI-state transitions, which are frame-driven.
+func waitForTextReal(t *testing.T, tt *ui.Tester, want string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if tt.HasText(want) {
+			return
+		}
+		tt.Frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out after %v waiting for text %q; texts=%q", timeout, want, tt.Texts())
+}
+
 // TestEmbeddedPlayerPlaysLocalFile exercises the real libmpv-backed
 // player through the desktop UI. It skips when ffmpeg or libmpv is
 // unavailable in the environment (runtime discovery: MYGO_NATIVE_MPV,
@@ -71,7 +90,7 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	tt := ui.NewTester(app.View, 1100, 800)
 	loginAs(t, tt, "alice", "secret")
 	app.router.Push("/play/m1")
-	waitForText(t, tt, "0:03")
+	waitForTextReal(t, tt, "0:03", 30*time.Second)
 	waitForText(t, tt, "aac")
 	waitForText(t, tt, "Open external player")
 	for i := 0; i != 20; i++ {
@@ -198,7 +217,7 @@ func TestEmbeddedSubtitleUserPrefFallback(t *testing.T) {
 	loginAs(t, tt, "alice", "secret")
 	app.user.Set(&client.User{ID: "u1", Username: "alice", Role: "user", PreferredSubtitleLangs: "zh"})
 	app.router.Push("/play/m1")
-	waitForText(t, tt, "0:03")
+	waitForTextReal(t, tt, "0:03", 30*time.Second)
 	// The collapsed selector shows the selected track label: the zh
 	// embedded track must be selected over the muxer-default en track.
 	waitFor(t, tt, "zh embedded subtitle selected", func() bool {
