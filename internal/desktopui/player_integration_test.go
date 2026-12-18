@@ -1,6 +1,7 @@
 package desktopui
 
 import (
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,6 +84,30 @@ func (o *openedPlayers) last() *mpvplayer.Player {
 		return nil
 	}
 	return o.players[len(o.players)-1]
+}
+
+// TestLongPressRateMatchesWebBoost pins the desktop long-press rate to
+// the web player's longPressRate: double the current rate, at least
+// 2x, at most 4x.
+func TestLongPressRateMatchesWebBoost(t *testing.T) {
+	for _, tc := range []struct {
+		current, want float64
+	}{
+		{1, 2},
+		{0.5, 2}, // floored at 2x
+		{1.25, 2.5},
+		{1.5, 3},
+		{2, 4},
+		{3, 4},          // capped at 4x
+		{4, 4},          // already at the cap
+		{0, 2},          // invalid rates fall back to 2x
+		{-1, 2},         //
+		{math.NaN(), 2}, //
+	} {
+		if got := longPressRate(tc.current); got != tc.want {
+			t.Errorf("longPressRate(%v) = %v, want %v", tc.current, got, tc.want)
+		}
+	}
 }
 
 // TestEmbeddedPlayerPlaysLocalFile exercises the real libmpv-backed
@@ -195,6 +220,48 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	}
 	waitForSnap("speed 4.00x applied", 4)
 
+	// Reset to 1x for the long-press check below.
+	if err := tt.Click("Speed"); err != nil {
+		t.Fatalf("reopen speed list: %v texts=%q", err, tt.Texts())
+	}
+	if err := tt.Click("1.00x"); err != nil {
+		t.Fatalf("pick speed 1.00x: %v texts=%q", err, tt.Texts())
+	}
+	waitForSnap("speed 1.00x applied", 1)
+
+	// Holding the mouse on the stage boosts playback at 2x while held
+	// (double the 1x rate), restores it on release, and does not toggle
+	// play/pause: a long press is not a click.
+	stage := ui.Point{X: 550, Y: 400}
+	tt.PressButton(stage, 0, 1)
+	waitForSnap("no boost before the long-press delay", 1)
+	tt.Advance(longPressSpeed + 100*time.Millisecond)
+	waitFor(t, tt, "boost pill while held", func() bool { return tt.HasText("2x") })
+	waitForSnap("long-press boost applied", 2)
+	tt.ReleaseButton(stage, 0)
+	waitForSnap("rate restored after release", 1)
+	waitFor(t, tt, "boost pill gone after release", func() bool { return !tt.HasText("2x") })
+	// Toggle counts: a swallowed click leaves the play/pause affordance
+	// where it was.
+	before := countExact("Play") != 0 || countExact("Replay") != 0
+	tt.Frame()
+	if after := countExact("Play") != 0 || countExact("Replay") != 0; after != before {
+		t.Fatalf("long press must not toggle playback: not-playing was %v, now %v", before, after)
+	}
+	// A long press on a 3x selection stays within the 4x cap and
+	// restores 3x, the chosen rate, on release.
+	if err := tt.Click("Speed"); err != nil {
+		t.Fatalf("reopen speed list: %v texts=%q", err, tt.Texts())
+	}
+	if err := tt.Click("3.00x"); err != nil {
+		t.Fatalf("pick speed 3.00x: %v texts=%q", err, tt.Texts())
+	}
+	waitForSnap("speed 3.00x applied", 3)
+	tt.PressButton(stage, 0, 1)
+	tt.Advance(longPressSpeed + 100*time.Millisecond)
+	waitForSnap("long-press at 3x boosts to the 4x cap", 4)
+	tt.ReleaseButton(stage, 0)
+	waitForSnap("3x restored after release", 3)
 	// Regression: opening the audio-track popup must survive snapshot
 	// ticks (controls must not be rebuilt under the open popup).
 	if err := tt.Click("Audio track"); err != nil {

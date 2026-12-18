@@ -320,6 +320,23 @@ func volumeIsHigh(v float64) bool {
 
 const hideChromeTicks = 10
 
+// longPressSpeed is how long the primary button (or a finger) holds
+// the stage still before playback speeds up while it is held.
+const longPressSpeed = 450 * time.Millisecond
+
+// tapMovePx is how far the pointer may travel before a held press
+// stops being a long press; it matches the web player's tap threshold.
+const tapMovePx = 12
+
+// longPressRate is the rate a held press plays at, as the web
+// player's: double the current rate, at least 2, at most 4.
+func longPressRate(current float64) float64 {
+	if current <= 0 || math.IsNaN(current) || math.IsInf(current, 0) {
+		return 2
+	}
+	return min(max(current*2, 2), 4)
+}
+
 // speedLabel renders a speed step as the selector's option key.
 func speedLabel(rate float64) string {
 	return strconv.FormatFloat(rate, 'f', 2, 64)
@@ -332,6 +349,12 @@ func speedOptionLabels() []string {
 		labels = append(labels, speedLabel(step))
 	}
 	return labels
+}
+
+// speedPillStyle is the look of the rate pill shown while a held press
+// boosts playback.
+func speedPillStyle() s.Attr {
+	return s.Of(s.Background(s.RGBA(0, 0, 0, 0.6)), s.Radius(10), s.Padding(6, 12))
 }
 
 // playerPage plays media with the embedded mygo-player (libmpv) in a
@@ -358,6 +381,7 @@ func (a *App) playerPage(id string) {
 	durationSig := ui.NewSignal(0.0)
 	tracksSig := ui.NewSignal("")
 	chromeSig := ui.NewSignal(true)
+	boostSig := ui.NewSignal(0.0)
 	ctx := ui.Current()
 	attempted := false
 	watchesDone := false
@@ -416,6 +440,66 @@ func (a *App) playerPage(id string) {
 			_ = p.Pause()
 		}
 		poke()
+	}
+	// Holding the primary button (or a finger) on the stage plays at a
+	// boosted rate until it is released, as the web player's long press.
+	rateBeforeBoost := 0.0
+	startBoost := func(p *mpvplayer.Player) {
+		if playerSig.Peek() != p {
+			return
+		}
+		rateBeforeBoost = p.Snapshot().Speed
+		target := longPressRate(rateBeforeBoost)
+		boostSig.Set(target)
+		_ = p.SetSpeed(target)
+	}
+	endBoost := func() {
+		if boostSig.Peek() == 0 {
+			return
+		}
+		boostSig.Set(0)
+		if p := playerSig.Peek(); p != nil {
+			_ = p.SetSpeed(rateBeforeBoost)
+		}
+	}
+	ui.OnCleanup(endBoost)
+
+	var mouseBoostCancel func()
+	endMouseBoost := func() {
+		if mouseBoostCancel != nil {
+			mouseBoostCancel()
+			mouseBoostCancel = nil
+		}
+		endBoost()
+	}
+	ui.OnCleanup(endMouseBoost)
+	pressAt := ui.Point{}
+	stagePointer := func(ev ui.PointerEvent) {
+		p := playerSig.Peek()
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 || p == nil {
+				return
+			}
+			poke()
+			pressAt = ev.Window
+			mouseBoostCancel = ctx.After(longPressSpeed, func() {
+				mouseBoostCancel = nil
+				startBoost(p)
+			})
+		case ui.PointerMove:
+			if mouseBoostCancel != nil && math.Hypot(float64(ev.X-pressAt.X), float64(ev.Y-pressAt.Y)) > tapMovePx {
+				endMouseBoost()
+			}
+		case ui.PointerRelease:
+			held := boostSig.Peek() != 0
+			endMouseBoost()
+			if !held {
+				togglePlay()
+			}
+		case ui.PointerCancel:
+			endMouseBoost()
+		}
 	}
 	external := func() {
 		a.mutate(func() error {
@@ -571,8 +655,8 @@ func (a *App) playerPage(id string) {
 						}
 						ui.Box().Style(s.Size(s.Fill)).Children(func() {
 							mpvplayer.View(p).Style(s.Size(s.Fill))
-							ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill)).OnClick(togglePlay)
-							a.embeddedControls(p, snapSig, chromeSig, durationSig, tracksSig, seekSig, volSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, togglePlay, closeAll, external, poke, pb.detail.item.Title, a.metaLine(pb.detail.item))
+							ui.Box().Style(s.Position(s.Absolute), s.Size(s.Fill)).OnPointer(stagePointer)
+							a.embeddedControls(p, snapSig, chromeSig, boostSig, durationSig, tracksSig, seekSig, volSig, subSel, audSel, chapterSel, speedSel, &subManual, &audManual, &chapterManual, &speedManual, togglePlay, closeAll, external, poke, pb.detail.item.Title, a.metaLine(pb.detail.item))
 						})
 					})
 				})
@@ -807,7 +891,7 @@ func trackSignature(tracks []mpvplayer.Track, chapters []mpvplayer.Chapter) stri
 
 var speedSteps = []float64{0.5, 1, 1.25, 1.5, 2, 3, 4}
 
-func (a *App) embeddedControls(p *mpvplayer.Player, snapSig *ui.Signal[*mpvplayer.Snapshot], chromeSig *ui.Signal[bool], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig, volSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, togglePlay, closeAll, external, poke func(), title, meta string) {
+func (a *App) embeddedControls(p *mpvplayer.Player, snapSig *ui.Signal[*mpvplayer.Snapshot], chromeSig *ui.Signal[bool], boostSig *ui.Signal[float64], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig, volSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, togglePlay, closeAll, external, poke func(), title, meta string) {
 	snapOf := func() mpvplayer.Snapshot {
 		if sp := snapSig.Get(); sp != nil {
 			return *sp
@@ -825,6 +909,16 @@ func (a *App) embeddedControls(p *mpvplayer.Player, snapSig *ui.Signal[*mpvplaye
 		a.toggleFullscreen()
 		poke()
 	}
+
+	// The rate a held press plays at, as a pill near the top; it shows
+	// only while the boost lasts.
+	ui.Show(func() bool { return boostSig.Get() != 0 }, func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Top(64), s.Align(s.Center), s.Justify(s.Center)).
+			Style(speedPillStyle()).Children(func() {
+			ui.Text(func() string { return strconv.FormatFloat(boostSig.Get(), 'f', -1, 64) + "x" }).
+				Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(s.RGB(255, 255, 255)))
+		})
+	})
 
 	// Gradient scrims behind the top and bottom chrome so titles and
 	// controls stay readable over bright frames; they fade with the
