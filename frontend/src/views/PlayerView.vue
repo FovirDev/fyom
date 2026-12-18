@@ -94,6 +94,7 @@
         <div v-if="gestureIndicator" class="gesture-chip" aria-live="polite">
           <span v-if="gestureIndicator.kind === 'brightness'">{{ $t('player.brightness') }}</span>
           <span v-else-if="gestureIndicator.kind === 'volume'">{{ $t('player.volume') }}</span>
+          <span v-else-if="gestureIndicator.kind === 'seek'">{{ $t('player.seek') }}</span>
           <span>{{ gestureIndicator.text }}</span>
         </div>
 
@@ -517,7 +518,9 @@ import {
   brightnessForDrag,
   exceedsTapThreshold,
   gestureSide,
+  isHorizontalSwipe,
   longPressRate,
+  seekForDrag,
   volumeForDrag,
   LONG_PRESS_MS,
   type GestureSide,
@@ -568,18 +571,21 @@ const nextEpisode = computed(() => adjacentEpisodes.value.next);
 const showEpisodeNav = computed(() => Boolean(prevEpisode.value || nextEpisode.value));
 let switchingEpisode = false;
 const brightness = ref(1);
-const gestureIndicator = ref<{ kind: 'brightness' | 'volume' | 'speed'; text: string } | null>(
-  null
-);
+const gestureIndicator = ref<{
+  kind: 'brightness' | 'volume' | 'seek' | 'speed';
+  text: string;
+} | null>(null);
 let gestureStart: {
   id: number;
   x: number;
   y: number;
+  width: number;
   side: GestureSide;
   startVolume: number;
   startBrightness: number;
+  startSeconds: number;
 } | null = null;
-let gestureMode: 'pending' | 'left' | 'right' | 'speed' | 'none' = 'none';
+let gestureMode: 'pending' | 'left' | 'right' | 'seek' | 'speed' | 'none' = 'none';
 let gestureTimer: number | undefined;
 let gestureIndicatorTimer: number | undefined;
 let suppressNextClick = false;
@@ -990,7 +996,10 @@ function pokeControls(): void {
   }
 }
 
-function showGestureIndicator(kind: 'brightness' | 'volume' | 'speed', text: string): void {
+function showGestureIndicator(
+  kind: 'brightness' | 'volume' | 'seek' | 'speed',
+  text: string
+): void {
   gestureIndicator.value = { kind, text };
   clearTimeout(gestureIndicatorTimer);
 }
@@ -1012,8 +1021,10 @@ function onCanvasPointerDown(event: PointerEvent): void {
     x: event.clientX,
     y: event.clientY,
     side: gestureSide(event.clientX, rect.left, rect.width),
+    width: rect.width,
     startVolume: volume.value,
     startBrightness: brightness.value,
+    startSeconds: currentTime.value,
   };
   gestureMode = 'pending';
   try {
@@ -1032,10 +1043,29 @@ function onCanvasPointerMove(event: PointerEvent): void {
   if (gestureMode === 'pending') {
     if (!exceedsTapThreshold(gestureStart.x, gestureStart.y, event.clientX, event.clientY)) return;
     clearTimeout(gestureTimer);
-    gestureMode = gestureStart.side;
     suppressNextClick = true;
+    gestureMode =
+      ready.value &&
+      duration.value > 0 &&
+      isHorizontalSwipe(gestureStart.x, gestureStart.y, event.clientX, event.clientY)
+        ? 'seek'
+        : gestureStart.side;
+    if (gestureMode === 'seek') scrubbing.value = true;
   }
-  if (gestureMode === 'left') {
+  if (gestureMode === 'seek') {
+    scrubTime.value = seekForDrag(
+      gestureStart.startSeconds,
+      gestureStart.x,
+      event.clientX,
+      gestureStart.width,
+      duration.value
+    );
+    const delta = scrubTime.value - gestureStart.startSeconds;
+    showGestureIndicator(
+      'seek',
+      `${delta < 0 ? '-' : '+'}${formatTime(Math.abs(delta))} → ${formatTime(scrubTime.value)}`
+    );
+  } else if (gestureMode === 'left') {
     brightness.value = brightnessForDrag(
       gestureStart.startBrightness,
       gestureStart.y,
@@ -1057,6 +1087,10 @@ function onCanvasPointerUp(event: PointerEvent): void {
   if (mode === 'speed') {
     suppressNextClick = true;
     void applyPlaybackRate(rateBeforeLongPress);
+    scheduleGestureIndicatorHide();
+  } else if (mode === 'seek') {
+    scrubbing.value = false;
+    if (event.type !== 'pointercancel') void seekToSeconds(scrubTime.value);
     scheduleGestureIndicatorHide();
   } else if (mode === 'left' || mode === 'right') {
     scheduleGestureIndicatorHide();
