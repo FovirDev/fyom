@@ -579,6 +579,7 @@ const gestureIndicator = ref<{
 } | null>(null);
 let gestureStart: {
   id: number;
+  touch: boolean;
   x: number;
   y: number;
   width: number;
@@ -1020,12 +1021,21 @@ function scheduleGestureIndicatorHide(): void {
 }
 
 function onCanvasPointerDown(event: PointerEvent): void {
-  if (event.pointerType !== 'touch' || gestureStart || !canvasEl.value) return;
+  // The touch drags as a finger's gesture; a mouse only holds, as its
+  // drags belong to the seek bar.
+  if (
+    (event.pointerType !== 'touch' && event.pointerType !== 'mouse') ||
+    gestureStart ||
+    !canvasEl.value
+  )
+    return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
   // Clear any stale suppression (e.g. a cancelled gesture fired no click).
   suppressNextClick = false;
   const rect = canvasEl.value.getBoundingClientRect();
   gestureStart = {
     id: event.pointerId,
+    touch: event.pointerType === 'touch',
     x: event.clientX,
     y: event.clientY,
     side: gestureSide(event.clientX, rect.left, rect.width),
@@ -1050,6 +1060,14 @@ function onCanvasPointerMove(event: PointerEvent): void {
   if (!gestureStart || event.pointerId !== gestureStart.id) return;
   if (gestureMode === 'pending') {
     if (!exceedsTapThreshold(gestureStart.x, gestureStart.y, event.clientX, event.clientY)) return;
+    // A mouse that moved is a click, not a hold: the hold ends and the
+    // click on release plays or pauses.
+    if (!gestureStart.touch) {
+      clearTimeout(gestureTimer);
+      gestureStart = null;
+      gestureMode = 'none';
+      return;
+    }
     clearTimeout(gestureTimer);
     suppressNextClick = true;
     gestureMode =
