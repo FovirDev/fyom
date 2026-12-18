@@ -10,10 +10,17 @@
  * each remaining relative URL somewhere that exists:
  *
  * - a document the site publishes  -> its route on the site
+ *   A translation under `docs/zh` or `docs/ja` gets the route of its
+ *   English source in that language, so translated pages link to each other.
  * - anything else in the repo     -> the file on GitHub, `main` branch
  *
  * Relative URLs that Rspress already resolved are absolute by now, so
  * they are left alone.
+ *
+ * The published files are reached through symlinks, so a link is resolved
+ * from the real location of the file that holds it: a translation under
+ * `docs/zh` or `docs/ja` keeps the relative links of its English source,
+ * which only make sense from the source's own directory.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +44,22 @@ const PAGES = new Map([
   ['docs/external-player-fallback.md', '/docs/external-player-fallback'],
   ['docs/playwright_test.md', '/docs/playwright_test'],
 ]);
+// Directory of a translation (relative to docs/) -> locale prefix on the site.
+const TRANSLATIONS = new Map([
+  ['zh', '/zh'],
+  ['ja', '/ja'],
+]);
+
+/** English source of a published translation and its locale prefix; `[rel, '']` for anything else. */
+const sourceOf = (rel) => {
+  const parts = rel.split(path.sep);
+  const prefix = TRANSLATIONS.get(parts[0] === 'docs' ? parts[1] : parts[0]);
+  if (!prefix) return [rel, ''];
+  // Translations share one directory per language, so a file name alone does not say
+  // whether its source sits in the repository root or in docs/; the page list does.
+  const name = parts.slice(parts[0] === 'docs' ? 2 : 1).join(path.sep);
+  return [PAGES.has(`docs/${name}`) ? `docs/${name}` : name, prefix];
+};
 
 /** A URL Rspress left unresolved: not absolute, not a site route, not a fragment. */
 export const isRepoRelativeUrl = (url) =>
@@ -47,14 +70,33 @@ const splitSuffix = (url) => {
   return [target, suffix];
 };
 
-export default function rehypeRepoLinks() {
+/**
+ * @param {{ base: string }} options `base` of the site, as Rspress prefixes the links it resolved itself.
+ */
+export default function rehypeRepoLinks({ base }) {
   return (tree, file) => {
-    const realDir = path.dirname(fs.realpathSync(file.path));
-
+    // A translation keeps the relative links of its English source, which are
+    // written for the source's location, so links are resolved from there.
+    const realFile = fs.realpathSync(file.path);
+    const [sourceFile, locale] = sourceOf(path.relative(REPO_ROOT, realFile));
+    const realDir = path.dirname(path.join(REPO_ROOT, sourceFile));
     // In the HTML tree, links are `a[href]` and images are `img[src]`.
     const isLink = (node) => node.type === 'element' && (node.tagName === 'a' || node.tagName === 'img');
+    const attrName = (node) => (node.tagName === 'img' ? 'src' : 'href');
+    // Rspress's own link plugin resolves a document link before this plugin runs, to the
+    // route of the English page; a translation needs it in its own language instead.
+    const published = new Set([...PAGES.values()].map((route) => base + route.slice(1)));
+
     visit(tree, isLink, (node) => {
-      const attr = node.properties?.href ?? node.properties?.src;
+      const name = attrName(node);
+      const attr = node.properties[name];
+      if (locale) {
+        const [target, suffix] = splitSuffix(attr);
+        if (published.has(target)) {
+          node.properties = { ...node.properties, [name]: locale + target + suffix };
+          return;
+        }
+      }
       if (!isRepoRelativeUrl(attr)) return;
 
       const [target, suffix] = splitSuffix(decodeURI(attr));
@@ -66,8 +108,8 @@ export default function rehypeRepoLinks() {
         .map(encodeURIComponent)
         .join('/')}`;
 
-      const route = PAGES.get(rel);
-      node.properties = { ...node.properties, [node.tagName === 'img' ? 'src' : 'href']: (route ?? onGitHub) + suffix };
+      const route = PAGES.get(sourceOf(rel)[0]);
+      node.properties = { ...node.properties, [name]: route ? locale + route + suffix : onGitHub };
     });
   };
 }

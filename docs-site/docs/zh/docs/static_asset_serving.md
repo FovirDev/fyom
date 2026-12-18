@@ -1,1 +1,1 @@
-../../../../docs/static_asset_serving.md
+../../../../docs/zh/static_asset_serving.md

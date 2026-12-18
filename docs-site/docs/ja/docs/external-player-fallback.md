@@ -1,1 +1,1 @@
-../../../../docs/external-player-fallback.md
+../../../../docs/ja/external-player-fallback.md

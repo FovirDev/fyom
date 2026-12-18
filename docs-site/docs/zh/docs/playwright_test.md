@@ -1,1 +1,1 @@
-../../../../docs/playwright_test.md
+../../../../docs/zh/playwright_test.md

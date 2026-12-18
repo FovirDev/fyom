@@ -1,22 +1,54 @@
 [
   {
-    "label": "Overview",
+    "label": "概览",
     "type": "section-header"
   },
-  "ARCHITECTURE",
-  "ROADMAP",
   {
-    "label": "Guides",
-    "type": "section-header"
+    "name": "ARCHITECTURE",
+    "type": "file",
+    "label": "架构"
   },
-  "desktop-config",
-  "i18n",
-  "security-library-access",
-  "static_asset_serving",
-  "external-player-fallback",
   {
-    "label": "Testing",
+    "name": "ROADMAP",
+    "type": "file",
+    "label": "路线图"
+  },
+  {
+    "label": "指南",
     "type": "section-header"
   },
-  "playwright_test"
+  {
+    "name": "desktop-config",
+    "type": "file",
+    "label": "桌面端配置"
+  },
+  {
+    "name": "i18n",
+    "type": "file",
+    "label": "国际化（i18n）"
+  },
+  {
+    "name": "security-library-access",
+    "type": "file",
+    "label": "媒体库访问安全模型"
+  },
+  {
+    "name": "static_asset_serving",
+    "type": "file",
+    "label": "静态资源服务规则"
+  },
+  {
+    "name": "external-player-fallback",
+    "type": "file",
+    "label": "外部播放器回退"
+  },
+  {
+    "label": "测试",
+    "type": "section-header"
+  },
+  {
+    "name": "playwright_test",
+    "type": "file",
+    "label": "Playwright E2E 测试指南"
+  }
 ]

@@ -1,1 +1,1 @@
-../../../../docs/ARCHITECTURE.md
+../../../../docs/ja/ARCHITECTURE.md

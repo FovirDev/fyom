@@ -1,22 +1,54 @@
 [
   {
-    "label": "Overview",
+    "label": "概要",
     "type": "section-header"
   },
-  "ARCHITECTURE",
-  "ROADMAP",
   {
-    "label": "Guides",
-    "type": "section-header"
+    "name": "ARCHITECTURE",
+    "type": "file",
+    "label": "アーキテクチャ"
   },
-  "desktop-config",
-  "i18n",
-  "security-library-access",
-  "static_asset_serving",
-  "external-player-fallback",
   {
-    "label": "Testing",
+    "name": "ROADMAP",
+    "type": "file",
+    "label": "ロードマップ"
+  },
+  {
+    "label": "ガイド",
     "type": "section-header"
   },
-  "playwright_test"
+  {
+    "name": "desktop-config",
+    "type": "file",
+    "label": "デスクトップ設定"
+  },
+  {
+    "name": "i18n",
+    "type": "file",
+    "label": "国際化（i18n）"
+  },
+  {
+    "name": "security-library-access",
+    "type": "file",
+    "label": "ライブラリアクセスのセキュリティモデル"
+  },
+  {
+    "name": "static_asset_serving",
+    "type": "file",
+    "label": "静的アセットの配信ルール"
+  },
+  {
+    "name": "external-player-fallback",
+    "type": "file",
+    "label": "外部プレーヤーフォールバック"
+  },
+  {
+    "label": "テスト",
+    "type": "section-header"
+  },
+  {
+    "name": "playwright_test",
+    "type": "file",
+    "label": "Playwright E2E テストガイド"
+  }
 ]

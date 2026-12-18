@@ -1,1 +1,1 @@
-../../../../docs/desktop-config.md
+../../../../docs/ja/desktop-config.md

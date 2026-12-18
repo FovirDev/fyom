@@ -1,1 +1,1 @@
-../../../CHANGELOG.md
+../../../docs/zh/CHANGELOG.md

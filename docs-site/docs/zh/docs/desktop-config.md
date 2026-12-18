@@ -1,1 +1,1 @@
-../../../../docs/desktop-config.md
+../../../../docs/zh/desktop-config.md

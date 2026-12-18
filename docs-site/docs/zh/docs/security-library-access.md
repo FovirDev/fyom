@@ -1,1 +1,1 @@
-../../../../docs/security-library-access.md
+../../../../docs/zh/security-library-access.md

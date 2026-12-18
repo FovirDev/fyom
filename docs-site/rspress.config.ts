@@ -40,6 +40,6 @@ export default defineConfig({
     link: {
       checkDeadLinks: { excludes: isRepoRelativeUrl },
     },
-    rehypePlugins: [rehypeRepoLinks],
+    rehypePlugins: [[rehypeRepoLinks, { base: '/fyom/' }]],
   },
 });
