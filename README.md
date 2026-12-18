@@ -149,7 +149,8 @@ The result? A beautiful, snappy library interface that lets you decide **what to
 
 ### 🚧 What's Coming
 
-- See [ROADMAP](docs/ROADMAP.md) for more information
+- See [ROADMAP](docs/ROADMAP.md) for planned work and [CHANGELOG](CHANGELOG.md)
+  for shipped changes
 
 ---
 

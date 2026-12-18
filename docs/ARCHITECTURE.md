@@ -5,8 +5,8 @@
 > `internal/config/config.go` and `internal/desktop/config.go`, domain
 > types in `internal/model/`, and schema in `migrations/` override this
 > document (and the README) when they disagree. Historical migration
-> records (`docs/move-tauri-to-wails.md`, `docs/move-wails-to-mygo.md`,
-> Production Phases 1–3 in `docs/ROADMAP.md`) describe past states and are
+> records in `docs/history/` (`move-tauri-to-wails.md`, `move-wails-to-mygo.md`,
+> Production Phases 1–5 in `roadmap-2026-12.md`) describe past states and are
 > not current architecture.
 
 ## 1. Project Identity
@@ -45,20 +45,18 @@ The server never transcodes and never proxies media traffic.
 ## 3. Runtime Modes
 
 Entry point: `cmd/fyom/main.go`. Flags only: `--mode` (`serve` |
-`desktop` | `repair`, default `serve`), `--db-path`, `--log-level`,
-`--log-format`, plus repair-only `--apply` / `--library-id`.
-There is **no** `serve` subcommand, no `--config` flag, and no
-`--no-ui` flag.
+`desktop` | `repair` | `backup`, default `serve`), `--db-path`,
+`--log-level`, `--log-format`, repair-only `--apply` / `--library-id`,
+and backup-only `--backup-path` (required). There is **no** `serve`
+subcommand, no `--config` flag, and no `--no-ui` flag.
 
 | Mode | Command | Behavior |
 |------|---------|----------|
 | Server (default) | `./dist/fyom [--mode serve]` | Chi router + embedded SPA on `server.host:server.port` (`0.0.0.0:27402` by default); library auto-refresh scheduler; graceful shutdown on SIGINT/SIGTERM |
 | Desktop | `./dist/fyom --mode desktop` | MyGo native-UI window by default (1280×800, close-to-tray, tray Show/Quit; `internal/desktopui`, consumer and admin pages, talking to the same in-process Chi router through `internal/client`; playback via the embedded libmpv player (`arixbit/mygo-player`) with external-player fallback). `FYOM_DESKTOP_UI=web` selects the Vue-in-WebView shell instead: `internal/desktop.NewHandler` routes `/api/v1/*` to the in-process Chi router and everything else to embedded assets; playback runs in-page via Liberika with a user-operated external-player fallback (desktop only) |
 | Repair (one-shot) | `./dist/fyom --mode repair [--apply] [--library-id ID] [--db-path …]` | Legacy-corruption repair/backfill (`internal/service.RepairService`), **dry-run by default**; `--apply` writes fixes (path normalization, double-nested path correction verified against the filesystem, NFO sidecar backfill, duplicate-show merging with episode repointing and user-state merge, orphan-episode reassignment, title/unique-id refresh from the NFO on disk). Container-like rows are report-only. Same operation via `POST /api/v1/admin/repair`. Idempotent; re-running after apply reports zero fixable items |
+| Backup (one-shot) | `./dist/fyom --mode backup --backup-path PATH [--db-path …]` | Consistent SQLite snapshot (`VACUUM INTO`, `internal/app/backup.go`), safe while the server runs; the destination must not already exist |
 
-`internal/app.RunModeSidecar` / `SidecarRunOptions` remain in
-`internal/app` as legacy plumbing (loopback `:27403`, `FYOM_READY`);
-the CLI cannot select them and desktop mode does not use them.
 
 ## 4. Technology Layer
 
@@ -70,7 +68,7 @@ the CLI cannot select them and desktop mode does not use them.
 | Desktop Shell  | MyGo v1.0.0-beta.13 (pure Go, no cgo) | Native UI by default (`internal/desktopui`); Vue shell via system WebView + `mygo://` protocol when `FYOM_DESKTOP_UI=web`; window/tray |
 | In-page player | `@fyom-org/liberika-web` (fyom-org fork of liberika) | FFmpeg WASM demux + WebCodecs decode; SoundTouch tempo in the worker keeps pitch at trick-play rates |
 | Database       | SQLite via modernc.org/sqlite       | Zero-config, file-based, no CGO dependency     |
-| Migrations     | Embedded SQL runner (`migrations/`) | `0001`–`0025`, no external tooling required   |
+| Migrations     | Embedded SQL runner (`migrations/`) | `0001`–`0029`, no external tooling required   |
 | Config         | Koanf (defaults < YAML < env < flags) | Multi-source, struct-mapped; see §9           |
 | Object storage | AWS SDK Go v2 (S3)                  | Presigned URLs, CDN host replacement           |
 | Logging        | slog (stdlib)                       | Structured, performant                         |
@@ -205,7 +203,7 @@ See `registerAdminRoutes`.
 
 ## 7. Data Model
 
-Authoritative schema: `migrations/0001`–`0025` (embedded, applied by
+Authoritative schema: `migrations/0001`–`0029` (embedded, applied by
 `internal/repository`); Go types in `internal/model/models.go`. Core
 tables:
 
@@ -219,7 +217,8 @@ tables:
   info, and the 0015 Jellyfin-extension columns). Variable-length
   fields (genres/actors/unique IDs/subtitle languages/...) are stored as
   JSON strings in SQLite and filtered server-side via `json_each()`
-  membership queries (see ROADMAP "JSON Storage & the Query Debt").
+  membership queries (see "Architecture Note — JSON Storage & the Query
+  Debt" in `docs/history/roadmap-2026-12.md`).
   Multiple versions of one movie in a folder (Jellyfin-style naming)
   are grouped via `version_group_id`/`version_label`/`version_is_default`
   (migration 0023); only the default version is list-visible, detail
@@ -262,7 +261,7 @@ fyom/
 │   ├── presign/         # HMAC-SHA256 path-bound URL signer
 │   └── response/        # Standard API response envelope (error_code + message)
 ├── frontend/            # Vue 3 frontend (embed.go embeds dist/)
-├── migrations/          # Embedded SQL migrations 0001–0025
+├── migrations/          # Embedded SQL migrations 0001–0029
 ├── configs/             # fyom.yaml ONLY (see §9)
 ├── docs/                # This file, i18n, desktop-config, migration records
 ├── test/integration/    # Integration tests
@@ -284,8 +283,7 @@ server:   { host: "0.0.0.0", port: 27402, mode: "release" }
 database: { db_path: "./data/fyom.db", max_open_conns: 25, max_idle_conns: 5,
             conn_max_lifetime_seconds: 300 }
 auth:     { jwt_secret: "",   # empty = resolved at startup, see below
-            token_expiry_hours: 24, refresh_expiry_hours: 168,
-            presign_expiry_hours: 24 }
+            token_expiry_hours: 24, presign_expiry_hours: 24 }
 log:      { level: "info", format: "json" }
 ```
 
@@ -423,8 +421,8 @@ staged into tagged GitHub Releases:
 Artifact file names embed `VERSION` (Taskfile var, from the git tag
 in CI; `.deb` versions are normalized to start with a digit).
 Bundles are currently **unsigned** (no code signing/notarization —
-Gatekeeper/SmartScreen warnings expected; tracked in ROADMAP
-Production Phase 4).
+Gatekeeper/SmartScreen warnings expected; tracked in
+[ROADMAP](ROADMAP.md) under "Desktop").
 
 ### Secure deployment expectations
 
@@ -432,5 +430,5 @@ fyom ships no built-in TLS and no token revocation list; deployment hardening is
 
 - **Exposure level**: the desktop app binds no TCP port (in-process handler), so its trust boundary is the local OS user. Serve mode binds the configured host and port (default 0.0.0.0:27402 from `configs/fyom.yaml`): treat LAN exposure as trusted-network only, and never expose a plain-HTTP instance to the public internet.
 - **TLS and reverse proxies**: terminate HTTPS at a reverse proxy (for example Caddy or nginx) in front of serve mode. This is also required for in-page playback, which needs a secure context (localhost or HTTPS). Preserve the Authorization header, disable proxy caching for `/api/`, and allow Range requests and long timeouts so local-provider streaming through fyom keeps working.
-- **Auth boundaries**: browser sessions are stateless JWTs (access token 24h, refresh 168h by default) rechecked against the DB on every request, so deleted users and role changes take effect immediately; password changes do not revoke existing tokens. Rotating `FYOM_AUTH_JWT_SECRET` invalidates every session at once. The desktop runtime trusts the local OS user, and external playback is desktop-only (a server host never launches a player on a client's request).
+- **Auth boundaries**: browser sessions are stateless JWTs (access token 24h by default) rechecked against the DB on every request, so deleted users and role changes take effect immediately; password changes do not revoke existing tokens. Rotating `FYOM_AUTH_JWT_SECRET` invalidates every session at once. The desktop runtime trusts the local OS user, and external playback is desktop-only (a server host never launches a player on a client's request).
 - **Data safety**: back up with `./dist/fyom --mode backup --backup-path PATH` (a consistent `VACUUM INTO` snapshot, safe while the server runs; the destination must not already exist). Protect read permissions on the database file and `configs/fyom.yaml`: the DB contains password hashes and the persisted JWT secret when none is configured.
