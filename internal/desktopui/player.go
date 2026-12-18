@@ -320,6 +320,20 @@ func volumeIsHigh(v float64) bool {
 
 const hideChromeTicks = 10
 
+// speedLabel renders a speed step as the selector's option key.
+func speedLabel(rate float64) string {
+	return strconv.FormatFloat(rate, 'f', 2, 64)
+}
+
+// speedOptionLabels lists the speed steps as the selector's option keys.
+func speedOptionLabels() []string {
+	labels := make([]string, 0, len(speedSteps))
+	for _, step := range speedSteps {
+		labels = append(labels, speedLabel(step))
+	}
+	return labels
+}
+
 // playerPage plays media with the embedded mygo-player (libmpv) in a
 // full-window stage: click video toggles play, chrome (top title bar
 // and bottom control panel) auto-hides after idle, and keyboard
@@ -620,6 +634,9 @@ func (a *App) openEmbedded(pb *playerBundle, playerSig *ui.Signal[*mpvplayer.Pla
 	}
 	snapSig.Set(&snap)
 	playerSig.Set(p)
+	if a.onPlayerOpen != nil {
+		a.onPlayerOpen(p)
+	}
 }
 
 // resumeStartPosition is where embedded playback starts for saved
@@ -746,7 +763,7 @@ func (a *App) setupPlayerWatches(p *mpvplayer.Player, ctx *ui.Context, playerSig
 		if !*speedManual {
 			for _, step := range speedSteps {
 				if step == snap.Speed {
-					speedSel.Set(strconv.FormatFloat(step, 'f', 2, 64))
+					speedSel.Set(speedLabel(step))
 				}
 			}
 		}
@@ -788,7 +805,7 @@ func trackSignature(tracks []mpvplayer.Track, chapters []mpvplayer.Chapter) stri
 	return sig
 }
 
-var speedSteps = []float64{0.5, 1, 1.25, 1.5, 2}
+var speedSteps = []float64{0.5, 1, 1.25, 1.5, 2, 3, 4}
 
 func (a *App) embeddedControls(p *mpvplayer.Player, snapSig *ui.Signal[*mpvplayer.Snapshot], chromeSig *ui.Signal[bool], durationSig *ui.Signal[float64], tracksSig *ui.Signal[string], seekSig, volSig *ui.Signal[float64], subSel, audSel, chapterSel, speedSel *ui.Signal[string], subManual, audManual, chapterManual, speedManual *bool, togglePlay, closeAll, external, poke func(), title, meta string) {
 	snapOf := func() mpvplayer.Snapshot {
@@ -927,7 +944,7 @@ func (a *App) embeddedControls(p *mpvplayer.Player, snapSig *ui.Signal[*mpvplaye
 						poke()
 					})
 				ui.Spacer()
-				ui.SelectNamed(speedSel, []string{"0.50", "1.00", "1.25", "1.50", "2.00"}, func(v string) string { return v + "x" }).
+				ui.SelectNamed(speedSel, speedOptionLabels(), func(v string) string { return v + "x" }).
 					Label("Speed").OnChange(func() {
 					*speedManual = true
 					if f, err := strconv.ParseFloat(speedSel.Peek(), 64); err == nil {

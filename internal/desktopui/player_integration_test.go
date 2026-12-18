@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -33,11 +34,10 @@ func waitForTextReal(t *testing.T, tt *ui.Tester, want string, timeout time.Dura
 	t.Fatalf("timed out after %v waiting for text %q; texts=%q", timeout, want, tt.Texts())
 }
 
-// TestEmbeddedPlayerPlaysLocalFile exercises the real libmpv-backed
-// player through the desktop UI. It skips when ffmpeg or libmpv is
-// unavailable in the environment (runtime discovery: MYGO_NATIVE_MPV,
-// mygo plugin dir, or system libmpv).
-func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
+// requireEmbeddedPlayer skips the test when ffmpeg or libmpv is
+// unavailable, as the real player tests need both.
+func requireEmbeddedPlayer(t *testing.T) {
+	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skipf("ffmpeg unavailable: %v", err)
 	}
@@ -60,6 +60,37 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	if !probeOK.Load() {
 		t.Skipf("libmpv unavailable: %v", probeErr)
 	}
+}
+
+// openedPlayers records each embedded player the app opens, so a test
+// can read the live mpv state behind the UI.
+type openedPlayers struct {
+	mu      sync.Mutex
+	players []*mpvplayer.Player
+}
+
+func (o *openedPlayers) add(p *mpvplayer.Player) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.players = append(o.players, p)
+}
+
+// last returns the player opened most recently.
+func (o *openedPlayers) last() *mpvplayer.Player {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.players) == 0 {
+		return nil
+	}
+	return o.players[len(o.players)-1]
+}
+
+// TestEmbeddedPlayerPlaysLocalFile exercises the real libmpv-backed
+// player through the desktop UI. It skips when ffmpeg or libmpv is
+// unavailable in the environment (runtime discovery: MYGO_NATIVE_MPV,
+// mygo plugin dir, or system libmpv).
+func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
+	requireEmbeddedPlayer(t)
 
 	dir := t.TempDir()
 	subs := filepath.Join(dir, "subs.srt")
@@ -86,6 +117,8 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	}
 
 	app := newTestApp()
+	players := &openedPlayers{}
+	app.onPlayerOpen = players.add
 	app.SetPlaybackResolver(fakeResolver{src: clip})
 	tt := ui.NewTester(app.View, 1100, 800)
 	loginAs(t, tt, "alice", "secret")
@@ -136,6 +169,31 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 		t.Fatalf("pick speed 1.50x: %v texts=%q", err, tt.Texts())
 	}
 	waitForText(t, tt, "1.50x")
+	// 4x is offered and applies: the speed must reach mpv, not just the
+	// selector's label.
+	if err := tt.Click("Speed"); err != nil {
+		t.Fatalf("reopen speed list: %v texts=%q", err, tt.Texts())
+	}
+	if err := tt.Click("4.00x"); err != nil {
+		t.Fatalf("pick speed 4.00x: %v texts=%q", err, tt.Texts())
+	}
+	waitForText(t, tt, "4.00x")
+	player := players.last()
+	if player == nil {
+		t.Fatalf("no embedded player after picking a speed")
+	}
+	waitForSnap := func(what string, want float64) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if got := player.Snapshot().Speed; got == want {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("%s: speed is %v, want %v", what, player.Snapshot().Speed, want)
+	}
+	waitForSnap("speed 4.00x applied", 4)
 
 	// Regression: opening the audio-track popup must survive snapshot
 	// ticks (controls must not be rebuilt under the open popup).
@@ -164,28 +222,7 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 // sidecars, the user's PreferredSubtitleLangs selects the matching
 // embedded subtitle track over the muxer-default first track.
 func TestEmbeddedSubtitleUserPrefFallback(t *testing.T) {
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skipf("ffmpeg unavailable: %v", err)
-	}
-	probeOK := atomic.Bool{}
-	var probeErr error
-	done := atomic.Bool{}
-	go func() {
-		defer done.Store(true)
-		p, err := mpvplayer.New()
-		if err != nil {
-			probeErr = err
-			return
-		}
-		_ = p.Close()
-		probeOK.Store(true)
-	}()
-	for i := 0; i != 200 && !done.Load(); i++ {
-		time.Sleep(50 * time.Millisecond)
-	}
-	if !probeOK.Load() {
-		t.Skipf("libmpv unavailable: %v", probeErr)
-	}
+	requireEmbeddedPlayer(t)
 
 	dir := t.TempDir()
 	enSubs := filepath.Join(dir, "en.srt")

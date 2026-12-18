@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	mpvplayer "github.com/arixbit/mygo-player"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -78,7 +79,10 @@ type App struct {
 	api    API
 	store  TokenStore
 	router *ui.Router
-	images *imageCache
+	// onPlayerOpen, when set, is told of each embedded player as it
+	// opens (tests observe the live mpv instance through it).
+	onPlayerOpen func(*mpvplayer.Player)
+	images       *imageCache
 
 	mu      sync.Mutex
 	started bool
