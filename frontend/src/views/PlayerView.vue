@@ -1231,11 +1231,11 @@ function onPlayerKeydown(event: KeyboardEvent): void {
       break;
     case 'ArrowUp':
       event.preventDefault();
-      applyVolume(volume.value + 0.1);
+      adjustVolumeWithHint(volume.value + 0.1);
       break;
     case 'ArrowDown':
       event.preventDefault();
-      applyVolume(volume.value - 0.1);
+      adjustVolumeWithHint(volume.value - 0.1);
       break;
     case 'f':
       void toggleFullscreen();
@@ -1245,6 +1245,7 @@ function onPlayerKeydown(event: KeyboardEvent): void {
       break;
     case 'm':
       toggleMute();
+      showVolumeIndicator();
       break;
     default:
       break;
@@ -1259,6 +1260,18 @@ function onPlayerKeyUp(event: KeyboardEvent): void {
 
 function keyTargetTakesArrows(): boolean {
   return focusTakesArrows(document.activeElement);
+}
+
+// adjustVolumeWithHint steps the volume and shows it, as a swipe on
+// the right half of the canvas does.
+function adjustVolumeWithHint(nextVolume: number): void {
+  applyVolume(nextVolume);
+  showVolumeIndicator();
+}
+
+function showVolumeIndicator(): void {
+  showGestureIndicator('volume', `${Math.round(volume.value * 100)}%`);
+  scheduleGestureIndicatorHide();
 }
 
 // endKeyHoldSpeed ends a held arrow's boost: a tap never boosted, a
