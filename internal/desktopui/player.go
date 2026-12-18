@@ -441,8 +441,10 @@ func (a *App) playerPage(id string) {
 		}
 		poke()
 	}
-	// Holding the primary button (or a finger) on the stage plays at a
-	// boosted rate until it is released, as the web player's long press.
+	// Holding the primary button (or a finger) on the stage, or an
+	// arrow key, plays at a boosted rate until it is released, as the
+	// web player's long press. Each way in has its own pending timer
+	// so one ending does not cancel the other's.
 	rateBeforeBoost := 0.0
 	startBoost := func(p *mpvplayer.Player) {
 		if playerSig.Peek() != p {
@@ -501,6 +503,49 @@ func (a *App) playerPage(id string) {
 			endMouseBoost()
 		}
 	}
+	// The arrow keys: a tap steps 5s (the shortcuts below), a hold
+	// past the same delay boosts. The shortcuts act on the press
+	// alone, not on the key's auto-repeat, so a held key neither
+	// steps while the boost is pending nor under it.
+	var keyBoostCancel func()
+	heldArrows := func() int {
+		n := 0
+		if ctx.KeyDown(ui.KeyLeft) {
+			n++
+		}
+		if ctx.KeyDown(ui.KeyRight) {
+			n++
+		}
+		return n
+	}
+	ui.Watch(heldArrows, func(held, prev int) {
+		if held > prev {
+			p := playerSig.Peek()
+			if p == nil || ctx.FocusTakesText() {
+				return
+			}
+			poke()
+			keyBoostCancel = ctx.After(longPressSpeed, func() {
+				keyBoostCancel = nil
+				startBoost(p)
+			})
+			return
+		}
+		if held == 0 {
+			// Either arrow let go of ends it; the other still held
+			// starts anew on its next press.
+			if keyBoostCancel != nil {
+				keyBoostCancel()
+				keyBoostCancel = nil
+			}
+			endBoost()
+		}
+	})
+	ui.OnCleanup(func() {
+		if keyBoostCancel != nil {
+			keyBoostCancel()
+		}
+	})
 	external := func() {
 		a.mutate(func() error {
 			_, err := a.api.ExternalPlay(context.Background(), id, "")
@@ -517,6 +562,9 @@ func (a *App) playerPage(id string) {
 	})
 
 	seekBy := func(d time.Duration) {
+		if ctx.ShortcutRepeated() {
+			return
+		}
 		p := playerSig.Peek()
 		if p == nil {
 			return

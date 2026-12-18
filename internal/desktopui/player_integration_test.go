@@ -1,6 +1,7 @@
 package desktopui
 
 import (
+	"context"
 	"math"
 	"os"
 	"os/exec"
@@ -33,6 +34,120 @@ func waitForTextReal(t *testing.T, tt *ui.Tester, want string, timeout time.Dura
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("timed out after %v waiting for text %q; texts=%q", timeout, want, tt.Texts())
+}
+
+// zeroProgressAPI reports no saved progress, so playback starts at 0
+// and a test can watch seeks in the position.
+type zeroProgressAPI struct{ *fakeAPI }
+
+func (zeroProgressAPI) GetProgress(context.Context, string) (*client.Progress, error) {
+	return &client.Progress{}, nil
+}
+
+func (zeroProgressAPI) GetProgress2(context.Context, string) (*client.Progress, error) {
+	return &client.Progress{}, nil
+}
+
+// TestEmbeddedArrowHoldBoostsNotSeeks checks the arrow keys against a
+// real position: a tap steps 5s, a hold boosts instead, and the key's
+// auto-repeat under the boost steps nothing.
+func TestEmbeddedArrowHoldBoostsNotSeeks(t *testing.T) {
+	requireEmbeddedPlayer(t)
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "clip.mkv")
+	cmd := exec.Command("ffmpeg", "-y",
+		"-f", "lavfi", "-i", "testsrc=duration=20:size=320x240:rate=10",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=20",
+		"-map", "0:v", "-map", "1:a",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+		clip)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg clip generation failed: %v\n%s", err, out)
+	}
+	app := NewApp(&zeroProgressAPI{&fakeAPI{}}, &MemoryTokenStore{})
+	players := &openedPlayers{}
+	app.onPlayerOpen = players.add
+	app.SetPlaybackResolver(fakeResolver{src: clip})
+	tt := ui.NewTester(app.View, 1100, 800)
+	loginAs(t, tt, "alice", "secret")
+	app.router.Push("/play/m1")
+	waitForTextReal(t, tt, "0:20", 30*time.Second)
+	player := players.last()
+	if player == nil {
+		t.Fatal("no embedded player")
+	}
+	waitSnap := func(what string, cond func(mpvplayer.Snapshot) bool) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if cond(player.Snapshot()) {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		s := player.Snapshot()
+		t.Fatalf("%s: speed %v, position %v", what, s.Speed, s.Position)
+	}
+	at := func(sec float64) func(mpvplayer.Snapshot) bool {
+		return func(s mpvplayer.Snapshot) bool { return s.Position.Seconds() >= sec }
+	}
+
+	// A tap steps 5s: the clip opens at 0.
+	tt.KeyPress(0, ui.KeyRight)
+	tt.KeyRelease(0, ui.KeyRight)
+	waitSnap("tap steps forward 5s", at(5))
+	time.Sleep(200 * time.Millisecond)
+	afterTap := player.Snapshot().Position
+	if d := afterTap - 5*time.Second; d > time.Second || d < -time.Second {
+		t.Fatalf("a tap stepped to %v, not about 5s", afterTap)
+	}
+
+	// A desktop whose repeat delay is shorter than the long-press
+	// delay auto-repeats during it. The press steps once; its repeats
+	// must not step again, or a hold jumps ahead before it boosts.
+	tt.KeyPress(0, ui.KeyRight)
+	time.Sleep(200 * time.Millisecond)
+	afterPress := player.Snapshot().Position
+	if d := afterPress - afterTap - 5*time.Second; d > time.Second || d < -time.Second {
+		t.Fatalf("the press stepped to %v, not about 5s past %v", afterPress, afterTap)
+	}
+	for range 6 {
+		tt.KeyRepeat(0, ui.KeyRight)
+		tt.Advance(30 * time.Millisecond)
+	}
+	// Repeats within the delay: no step, and the speed is unchanged.
+	time.Sleep(200 * time.Millisecond)
+	if got := player.Snapshot().Position; got > afterPress+1500*time.Millisecond || got < afterPress-500*time.Millisecond {
+		t.Fatalf("auto-repeat within the long-press delay stepped the position: %v -> %v", afterPress, got)
+	}
+	waitSnap("repeats in the delay leave the speed alone", func(s mpvplayer.Snapshot) bool { return s.Speed == 1 })
+	tt.KeyRelease(0, ui.KeyRight)
+
+	// A hold past the delay boosts; its auto-repeat steps nothing
+	// under the boost either.
+	tt.KeyPress(0, ui.KeyLeft)
+	tt.Advance(longPressSpeed + 100*time.Millisecond)
+	waitSnap("held arrow boosts", func(s mpvplayer.Snapshot) bool { return s.Speed == 2 })
+	under := player.Snapshot().Position
+	for range 5 {
+		tt.KeyRepeat(0, ui.KeyLeft)
+		tt.Advance(30 * time.Millisecond)
+	}
+	// At 2x, 150ms of tester time passes in real time too; only a step
+	// of 5s shows a jump that large.
+	if got := player.Snapshot().Position; got > under+3*time.Second || got < under-3*time.Second {
+		t.Fatalf("auto-repeat under the boost stepped the position: %v -> %v", under, got)
+	}
+	tt.KeyRelease(0, ui.KeyLeft)
+	waitSnap("release restores 1x", func(s mpvplayer.Snapshot) bool { return s.Speed == 1 })
+
+	// Each press steps once: the shortcut still works after a hold.
+	presses := player.Snapshot().Position
+	tt.KeyPress(0, ui.KeyLeft)
+	tt.KeyRelease(0, ui.KeyLeft)
+	waitSnap("a press after a hold still steps back 5s", func(s mpvplayer.Snapshot) bool {
+		return s.Position < presses-4*time.Second
+	})
 }
 
 // requireEmbeddedPlayer skips the test when ffmpeg or libmpv is
@@ -262,6 +377,40 @@ func TestEmbeddedPlayerPlaysLocalFile(t *testing.T) {
 	waitForSnap("long-press at 3x boosts to the 4x cap", 4)
 	tt.ReleaseButton(stage, 0)
 	waitForSnap("3x restored after release", 3)
+	// An arrow key held boosts like a held press: the first press
+	// steps 5s, a hold past the delay speeds up, the release restores.
+	// The clip is 3s and already at EOF, so position cannot show the
+	// step; the rate and the pill show the hold.
+	tt.KeyPress(0, ui.KeyRight)
+	waitForSnap("no boost on the arrow's first press", 3)
+	tt.Advance(longPressSpeed + 100*time.Millisecond)
+	waitFor(t, tt, "boost pill while the arrow is held", func() bool { return tt.HasText("4x") })
+	waitForSnap("held arrow boosts 3x to the 4x cap", 4)
+	// Auto-repeat under the boost must not step.
+	tt.KeyRepeat(0, ui.KeyRight)
+	waitForSnap("auto-repeat keeps the boost", 4)
+	tt.KeyRelease(0, ui.KeyRight)
+	waitForSnap("rate restored when the arrow is released", 3)
+	waitFor(t, tt, "boost pill gone once the arrow is released", func() bool { return !tt.HasText("4x") })
+
+	// Losing the keyboard (the window blurs) ends a held arrow's boost.
+	tt.KeyPress(0, ui.KeyLeft)
+	tt.Advance(longPressSpeed + 100*time.Millisecond)
+	waitForSnap("held left arrow boosts", 4)
+	tt.SetFocused(false)
+	waitForSnap("blur restores the rate", 3)
+	tt.SetFocused(true)
+	tt.KeyRelease(0, ui.KeyLeft)
+
+	// A tap shorter than the delay never boosts.
+	tt.KeyPress(0, ui.KeyRight)
+	tt.Advance(longPressSpeed - 100*time.Millisecond)
+	tt.KeyRelease(0, ui.KeyRight)
+	tt.Advance(longPressSpeed)
+	waitForSnap("an arrow tap leaves the rate alone", 3)
+	if tt.HasText("4x") {
+		t.Fatalf("an arrow tap must not show the boost pill; texts=%q", tt.Texts())
+	}
 	// Regression: opening the audio-track popup must survive snapshot
 	// ticks (controls must not be rebuilt under the open popup).
 	if err := tt.Click("Audio track"); err != nil {
