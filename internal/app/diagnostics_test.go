@@ -47,7 +47,6 @@ func TestStartupDiagnostics_DoNotIncludeSecrets(t *testing.T) {
 		Auth: config.Auth{
 			JWTSecret:     "dummy-jwt-secret-token",
 			TokenExpiry:   24,
-			RefreshExpiry: 168,
 		},
 	}
 

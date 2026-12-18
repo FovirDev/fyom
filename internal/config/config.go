@@ -33,7 +33,6 @@ type Database struct {
 type Auth struct {
 	JWTSecret     string `koanf:"jwt_secret"`
 	TokenExpiry   int    `koanf:"token_expiry_hours"`
-	RefreshExpiry int    `koanf:"refresh_expiry_hours"`
 	// PresignExpiry is the lifetime (hours) of media presigned URLs
 	// (local provider stream/poster/backdrop/logo). <= 0 falls back to
 	// the presign package default (24h).
@@ -91,7 +90,6 @@ var envKeyMap = map[string]string{
 	"FYOM_DATABASE_CONN_MAX_LIFETIME_SECONDS": "database.conn_max_lifetime_seconds",
 	"FYOM_AUTH_JWT_SECRET":                    "auth.jwt_secret",
 	"FYOM_AUTH_TOKEN_EXPIRY_HOURS":            "auth.token_expiry_hours",
-	"FYOM_AUTH_REFRESH_EXPIRY_HOURS":          "auth.refresh_expiry_hours",
 	"FYOM_AUTH_PRESIGN_EXPIRY_HOURS":          "auth.presign_expiry_hours",
 	"FYOM_AUTH_OIDC_ENABLED":                  "auth.oidc.enabled",
 	"FYOM_AUTH_OIDC_ISSUER":                   "auth.oidc.issuer",
@@ -138,7 +136,6 @@ func Load(cfgPath string) (*Config, error) {
 		"database.conn_max_lifetime_seconds": 300,
 		"auth.jwt_secret":                    "", // empty = resolved at startup (see resolveJWTSecret in internal/app)
 		"auth.token_expiry_hours":            24,
-		"auth.refresh_expiry_hours":          168,
 		"auth.presign_expiry_hours":          24,
 		"auth.oidc.enabled":                  false,
 		"auth.oidc.scopes":                   []string{"openid", "profile", "email"},

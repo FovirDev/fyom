@@ -15,7 +15,6 @@ auth:
   # production; changing it invalidates existing sessions.
   jwt_secret: ""
   token_expiry_hours: 24
-  refresh_expiry_hours: 168
   presign_expiry_hours: 24 # media presigned URL lifetime (FYOM_AUTH_PRESIGN_EXPIRY_HOURS)
   oidc:
     enabled: false

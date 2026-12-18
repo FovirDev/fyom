@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"time"
 
 	"github.com/fyom-org/fyom/internal/config"
 	"github.com/fyom-org/fyom/internal/repository"
@@ -37,12 +36,6 @@ func Run(opts RunOptions) error {
 		cfg.Log.Format = opts.LogFormat
 	}
 
-	// For sidecar mode, force host/port.
-	if opts.Mode == RunModeSidecar {
-		cfg.Server.Host = opts.Host
-		cfg.Server.Port = opts.Port
-	}
-
 	// Initialize slog with the resolved log level.
 	var level slog.Level
 	switch cfg.Log.Level {
@@ -55,12 +48,7 @@ func Run(opts RunOptions) error {
 	default:
 		level = slog.LevelInfo
 	}
-	var logHandler slog.Handler
-	if opts.Mode == RunModeSidecar {
-		logHandler = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level})
-	} else {
-		logHandler = slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})
-	}
+	logHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})
 	slog.SetDefault(slog.New(logHandler))
 
 	// Resolve final DB path.
@@ -135,12 +123,6 @@ func Run(opts RunOptions) error {
 	srv := fyomserver.New(cfg, log, db, version.Version, version.Commit, version.BuildTime, runtime.Version())
 	addr := cfg.Server.Address()
 	slog.Info("server listening", "addr", addr)
-
-	if opts.Mode == RunModeSidecar {
-		time.Sleep(100 * time.Millisecond)
-		//nolint:errcheck
-		fmt.Fprintf(os.Stdout, "FYOM_READY http://%s\n", addr)
-	}
 
 	return srv.Run()
 }
