@@ -24,8 +24,17 @@ export default defineConfig({
   title: 'fyom',
   description: TAGLINE.en,
   lang: 'en',
-  icon: '/favicon.svg',
-  logo: '/favicon.svg',
+  // The app icon (build/appicon.png, scaled): the browser tab, the
+  // home screen and the nav logo all show it.
+  icon: '/icon-192.png',
+  logo: '/icon-192.png',
+  head: [
+    ['link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' }],
+    ['link', { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icon-192.png' }],
+    ['link', { rel: 'icon', type: 'image/png', sizes: '512x512', href: '/icon-512.png' }],
+    ['link', { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' }],
+    ['link', { rel: 'manifest', href: '/site.webmanifest' }],
+  ],
   locales: [
     { lang: 'en', label: 'English', title: 'fyom', description: TAGLINE.en },
     { lang: 'zh', label: '简体中文', title: 'fyom', description: TAGLINE.zh },
