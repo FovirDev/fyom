@@ -1,0 +1,181 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Releases use a calendar version scheme `vYY.M.DD-alpha-N`; alpha releases
+do not promise stability.
+
+## [Unreleased]
+
+### Changed
+- Go module path renamed from `github.com/fyom/fyom` to
+  `github.com/fyom-org/fyom`, matching the repository host.
+- Removed the unused `auth.refresh_expiry_hours` config key and the
+  unreachable sidecar run mode (`RunModeSidecar`, port `:27403`).
+
+## [v26.12.16-alpha-10] - 2026-12-16
+
+### Added
+- Browser playback: persist and resume playback progress across sessions.
+- Desktop: resume directly from "Continue Watching".
+- Series play button resolves the last-watched episode.
+- Desktop: immersive player window with gradient chrome scrims.
+- Desktop: immersive detail hero with poster and title logo.
+- Client: logo and detail fields on the media item DTO.
+
+### Changed
+- Frontend: removed the status icon badge from media cards.
+
+### Fixed
+- Frontend: normalized the continue-watching response shape.
+
+## [v26.12.15-alpha-9] - 2026-12-15
+
+### Added
+- Importer: skip unchanged items via a stored import signature (migration 0027).
+- Importer: reconcile missing items during the scan itself.
+- Importer: enforce single-flight imports per library.
+- Importer: bounded-concurrency snapshot and reconciliation.
+- Per-user preferred audio and subtitle languages (migrations 0028, 0029),
+  driving the default track pick in the web and desktop players.
+- Native desktop UI (MyGo `ui.View`) as the default desktop shell;
+  `FYOM_DESKTOP_UI=web` opts back into the Vue WebView shell.
+- Go API client (`internal/client`) for the native UI, plus consumer and
+  admin pages (login, dashboard, library, detail, player, profile,
+  libraries, media, missing, permissions, providers, system, settings).
+- Embedded libmpv player (`arixbit/mygo-player` v0.9.0) with subtitle and
+  audio track selection, chapters, speed and auto-next episode.
+- Native OIDC sign-in over a one-shot loopback listener (RFC 8252).
+- libmpv runtime bundled into packaged desktop builds.
+- Guest entry on the web login page.
+- `guest_enabled` exposed in the system status.
+
+### Fixed
+- Importer: primary rating follows the NFO default flag, normalized to /10.
+- Player: touch swipes stream continuously on the canvas.
+- Detail: NFO paragraph breaks preserved in the overview text.
+- Desktop: player icons, chrome hide timing, auto-next episode and audio
+  track selection repairs.
+- Desktop: programmatic track sync no longer disables audio.
+
+## [v26.12.14-alpha-8] - 2026-12-14
+
+### Added
+- Episode detail: previous/next episode navigation.
+- Player: auto-advance to the next episode, with prev/next buttons.
+- Player: touch gestures for brightness, volume and long-press speed boost.
+- Detail: per-source NFO ratings (migration 0026).
+- Detail: NFO outline backs up a missing overview.
+- Detail: external IDs rendered as IMDb/TMDB/TVDB links.
+- Detail: labeled rows for genres, directors, writers, studios, countries
+  and tags.
+- Actor thumbs resolved at import and served as presigned URLs.
+- Player: absolute stream URL copy for external players.
+
+### Fixed
+- Detail: release date chip falls back to premiered.
+- Detail: MPAA badge shown once; episode rating deduplicated.
+- Media: `file_name` exposed on item responses; downloads named after the file.
+- i18n: corrected the zh episode label to 单集.
+
+## [v26.12.13-alpha-7] - 2026-12-13
+
+### Added
+- Nix package, NixOS module and `nix run` support.
+- `auth.presign_expiry_hours` config and `FYOM_AUTH_PRESIGN_EXPIRY_HOURS`
+  env var; presigned URL lifetime defaults to 24h.
+- Default DB path falls back to the working directory when the binary
+  directory is not writable.
+- Player: landscape lock on handheld fullscreen.
+- Releases publish SHA256SUMS.
+
+### Changed
+- Player: `@fyom-org/liberika-web` 0.3.12 for pitch-preserving trick-play.
+
+### Fixed
+- Admin: missing-item deletion scoped by library; show deletes cascade
+  from the library endpoint.
+- Admin media page rebuilt on the grouped listing API.
+
+## [v26.12.12-alpha-6] - 2026-12-12
+
+### Added
+- Server and desktop release packages distributed separately.
+- CLI: default run mode chosen by executable name and overridable at build
+  time.
+- Guest user: optional read-only anonymous browsing (migration 0025).
+- OIDC single sign-on (migration 0024), including panel configuration with
+  env precedence.
+- By-status endpoint pagination and derived show status.
+
+### Fixed
+- Build: zip entries actually deflated.
+- Build: real UTC build timestamps in CI.
+- Lint: revive checks in OIDC and test code.
+- Web: guest session probing during bootstrap.
+
+## [v26.12.11-alpha-5] - 2026-12-11
+
+### Added
+- Same-directory external subtitles, loaded by default.
+- Server-side filters for JSON columns via `json_each()`.
+- Multiple versions of one movie (migration 0023) with a version picker on
+  the detail page.
+- Capability probe and external player selection UI (web).
+- External player fallback backend.
+- Import progress visualization; cancel a running import on library delete.
+- Overhauled storage providers and library permissions admin pages.
+- Release packaging: `.deb`, macOS `.app`, Windows zip.
+
+### Fixed
+- Server: local file serving restricted to library roots.
+- Build: desktop shell gated behind the `desktop` build tag.
+- CI: macOS Intel and Linux ARM64 artifacts.
+
+## [v26.12.10-alpha-4] - 2026-12-10
+
+### Added
+- In-page Liberika WASM player with modern controls.
+
+### Changed
+- Desktop: external player launcher removed; playback unified on Liberika.
+- Docker: multi-arch image (amd64/arm64) built from BUILDPLATFORM stages.
+
+### Fixed
+- Static: WASM assets served with `application/wasm` MIME type.
+
+## [v26.12.09-alpha-3] - 2026-12-09
+
+### Added
+- First-run self-registration: zero users by design, the first registered
+  account becomes admin.
+- JWT secret resolved from config or a DB-persisted generated value.
+- Repair mode: dry-run-first repair service for legacy importer corruption.
+- Build: frontend package manager migrated from pnpm to Bun.
+
+### Changed
+- Desktop shell migrated from Wails3 to MyGo.
+- SQL migrations embedded in the binary.
+- Config: `db_path` replaces the unknown `data_dir` key.
+
+### Fixed
+- Config: `FYOM_*` env mapping for keys containing underscores.
+- Build: frontend install/build serialized under a single lock.
+- Repository: relative SQLite paths absolutized.
+
+## [v26.06.20-alpha-2] - 2026-06-20
+
+### Changed
+- Build: default server port changed to 27402; Docker assets moved under
+  `docker/`.
+- Frontend: axios replaced with ofetch.
+- Taskfile consolidated internal helpers.
+
+### Fixed
+- Desktop: config path resolution hardened.
+- Repository: nullable media parent IDs stored as null.
+
+## [v26.06.20-alpha-1] - 2026-06-20
+
+Initial alpha.

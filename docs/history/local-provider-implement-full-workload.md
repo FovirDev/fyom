@@ -1,11 +1,11 @@
 # Full Workload - Local Provider Media Playback: Direct File URI Strategy
 
-Target file: [docs/local-provider-implement.md](docs/local-provider-implement.md)
+Target file: [local-provider-implement.md](local-provider-implement.md)
 
 ## Status
 
 ```text
-Document status: Historical draft (superseded — see banner in docs/local-provider-implement.md)
+Document status: Historical draft (superseded — see banner in [local-provider-implement.md](local-provider-implement.md))
 Current desktop baseline: Tauri desktop shell + Go sidecar
 Candidate desktop runtime: Wails in-process Go runtime
 Playback strategy: External player launch mode

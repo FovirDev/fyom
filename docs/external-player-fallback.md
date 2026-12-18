@@ -2,7 +2,7 @@
 
 ## Background (What)
 
-Playback is unified on the in-page Liberika WASM player (ROADMAP 9.10):
+Playback is unified on the in-page Liberika WASM player:
 the server issues Range-capable presigned stream URLs and never
 transcodes. Two facts limit that path:
 
@@ -26,10 +26,10 @@ whatever fyom hands it must be a filesystem path or a URL reachable
 without fyom (for example an S3 presigned URL).
 
 Supersedes the playback parts of the Wails-era blueprint in
-`docs/local-provider-implement.md` (fire-and-forget file URI issuance),
+`history/local-provider-implement.md` (fire-and-forget file URI issuance),
 whose path-validation guidance was already adopted for server-side
-serving (ROADMAP 9.6). The Tauri-era sidecar+IPC design in
-`docs/external-mpv-sidecar-playback.md` remains superseded.
+file serving. The Tauri-era sidecar+IPC design in
+`history/external-mpv-sidecar-playback.md` remains superseded.
 
 ### Alternatives considered
 
@@ -341,7 +341,7 @@ created and removed at runtime):
 
 ### Documents to update with the implementation
 
-- `docs/ROADMAP.md` 9.10 (probe finding, fallback shipped, limitations).
+- `CHANGELOG.md` (fallback shipped, limitations).
 - `docs/ARCHITECTURE.md` desktop playback row.
 - `docs/desktop-config.md` if the implemented schema differs.
 - `docs/i18n.md` for the `playback_*` error family.
