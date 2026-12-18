@@ -120,6 +120,8 @@ export interface MediaItem {
   library_id?: string;
   provider_id?: string;
   parent_id?: string;
+  show_id?: string;
+  language?: string;
   season?: number;
   episode?: number;
   created_at?: string;
