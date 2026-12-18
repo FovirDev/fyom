@@ -1,6 +1,7 @@
-// Pure helpers for canvas touch gestures (brightness/volume swipe and
-// long-press speed). The view owns timers and pointer capture; these
-// functions only classify geometry and map drags to values.
+// Pure helpers for canvas touch gestures (brightness/volume swipe,
+// horizontal seek swipe and long-press speed). The view owns timers and
+// pointer capture; these functions only classify geometry and map drags
+// to values.
 
 export type GestureSide = 'left' | 'right';
 
@@ -8,6 +9,8 @@ export const TAP_THRESHOLD_PX = 12;
 export const LONG_PRESS_MS = 450;
 export const DRAG_RANGE_PX = 160;
 export const MIN_BRIGHTNESS = 0.15;
+/** A full-width horizontal sweep spans at most this much media time. */
+export const SEEK_SWEEP_SECONDS = 600;
 
 export function gestureSide(clientX: number, rectLeft: number, rectWidth: number): GestureSide {
   return clientX < rectLeft + rectWidth / 2 ? 'left' : 'right';
@@ -21,6 +24,33 @@ export function exceedsTapThreshold(
   threshold: number = TAP_THRESHOLD_PX
 ): boolean {
   return Math.hypot(clientX - startX, clientY - startY) > threshold;
+}
+
+/** A drag that moved further horizontally than vertically is a seek swipe. */
+export function isHorizontalSwipe(
+  startX: number,
+  startY: number,
+  clientX: number,
+  clientY: number
+): boolean {
+  return Math.abs(clientX - startX) > Math.abs(clientY - startY);
+}
+
+/**
+ * Horizontal drag → target time. Sweeping the full canvas width moves by
+ * the whole duration, capped at SEEK_SWEEP_SECONDS so long content stays
+ * adjustable at a usable precision.
+ */
+export function seekForDrag(
+  startSeconds: number,
+  startX: number,
+  clientX: number,
+  rectWidth: number,
+  durationSeconds: number
+): number {
+  if (!(rectWidth > 0) || !(durationSeconds > 0)) return startSeconds;
+  const offset = ((clientX - startX) / rectWidth) * Math.min(durationSeconds, SEEK_SWEEP_SECONDS);
+  return Math.min(durationSeconds, Math.max(0, startSeconds + offset));
 }
 
 function clamp01(value: number): number {

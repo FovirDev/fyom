@@ -1,15 +1,19 @@
 /**
  * Touch gesture math for the player canvas: left/right halves drive
- * brightness/volume, long-press boosts rate temporarily.
+ * brightness/volume, a horizontal swipe seeks, long-press boosts rate
+ * temporarily.
  */
 import { describe, it, expect } from 'vitest';
 import {
   brightnessForDrag,
   exceedsTapThreshold,
   gestureSide,
+  isHorizontalSwipe,
   longPressRate,
   volumeForDrag,
   MIN_BRIGHTNESS,
+  seekForDrag,
+  SEEK_SWEEP_SECONDS,
 } from '@/lib/player/gestures';
 
 describe('gestureSide', () => {
@@ -31,6 +35,38 @@ describe('exceedsTapThreshold', () => {
     expect(exceedsTapThreshold(100, 100, 100, 120)).toBe(true);
     expect(exceedsTapThreshold(100, 100, 80, 100)).toBe(true);
     expect(exceedsTapThreshold(100, 100, 112, 112)).toBe(true);
+  });
+});
+
+describe('isHorizontalSwipe', () => {
+  it('locks horizontal and vertical drags by dominant axis', () => {
+    expect(isHorizontalSwipe(100, 100, 130, 110)).toBe(true);
+    expect(isHorizontalSwipe(100, 100, 70, 100)).toBe(true);
+    expect(isHorizontalSwipe(100, 100, 110, 130)).toBe(false);
+    expect(isHorizontalSwipe(100, 100, 130, 130)).toBe(false);
+  });
+});
+
+describe('seekForDrag', () => {
+  it('moves right forward and left backward by the fraction of width swept', () => {
+    // A 200px canvas over 1000s: the 600s cap spans the width, so 50px = 150s.
+    expect(seekForDrag(100, 100, 150, 200, 1000)).toBeCloseTo(250);
+    expect(seekForDrag(100, 100, 50, 200, 1000)).toBeCloseTo(0);
+    expect(seekForDrag(500, 200, 150, 200, 1000)).toBeCloseTo(350);
+  });
+
+  it('clamps to [0, duration]', () => {
+    expect(seekForDrag(950, 100, 300, 200, 1000)).toBe(1000);
+    expect(seekForDrag(5, 100, 0, 200, 1000)).toBe(0);
+  });
+
+  it('caps a full sweep at SEEK_SWEEP_SECONDS on long content', () => {
+    expect(seekForDrag(1000, 100, 300, 200, 7200)).toBeCloseTo(1000 + SEEK_SWEEP_SECONDS);
+  });
+
+  it('holds the start time without a usable width or duration', () => {
+    expect(seekForDrag(100, 100, 200, 0, 1000)).toBe(100);
+    expect(seekForDrag(100, 100, 200, 200, 0)).toBe(100);
   });
 });
 
