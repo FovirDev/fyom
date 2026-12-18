@@ -3,6 +3,9 @@ import { defineConfig } from '@rspress/core';
 import rehypeRepoLinks, { isRepoRelativeUrl } from './plugins/rehype-repo-links.mjs';
 
 const REPO = 'https://github.com/fyom-org/fyom';
+// Served by GitHub Pages from the repository root, under its custom domain.
+const BASE = '/';
+const ORIGIN = 'https://fyom.yon.im';
 
 const TAGLINE = {
   en: 'A lightweight, self-hosted media catalog — no transcoding, no scraping, no fuss.',
@@ -12,9 +15,8 @@ const TAGLINE = {
 
 export default defineConfig({
   root: path.join(__dirname, 'docs'),
-  // Served by GitHub Pages as a project site.
-  base: '/fyom/',
-  siteOrigin: 'https://fyom-org.github.io',
+  base: BASE,
+  siteOrigin: ORIGIN,
   // The nav already points at the right language; do not bounce visitors away from a URL they opened.
   route: {
     localeRedirect: 'never',
@@ -40,6 +42,6 @@ export default defineConfig({
     link: {
       checkDeadLinks: { excludes: isRepoRelativeUrl },
     },
-    rehypePlugins: [[rehypeRepoLinks, { base: '/fyom/' }]],
+    rehypePlugins: [[rehypeRepoLinks, { base: BASE }]],
   },
 });
