@@ -8,6 +8,10 @@ do not promise stability.
 
 ## [Unreleased]
 
+### Added
+- Player: horizontal touch swipe on the canvas seeks (preview while
+  dragging, committed on release).
+
 ### Changed
 - Go module path renamed from `github.com/fyom/fyom` to
   `github.com/fyom-org/fyom`, matching the repository host.
