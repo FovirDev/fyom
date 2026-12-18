@@ -833,6 +833,18 @@ tasks:
     cmds:
       - CGO_ENABLED=0 go run cmd/fyom/main.go --db-path ./dist/fyom.db
 
+  docs:dev:
+    desc: "Run Rspress docs site dev server"
+    dir: docs-site
+    cmds:
+      - bun run dev
+
+  docs:build:
+    desc: "Build Rspress docs site into docs-site/doc_build"
+    dir: docs-site
+    cmds:
+      - bun run build
+
   preview:frontend:
     desc: "Run Vite preview server"
     deps:
