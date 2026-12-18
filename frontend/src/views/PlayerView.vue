@@ -71,9 +71,6 @@
         :class="{ 'controls-hidden': !controlsVisible }"
         tabindex="0"
         @pointermove="pokeControls"
-        @keydown="onStageKeydown"
-        @keyup="onStageKeyUp"
-        @blur="endKeyHoldSpeed"
       >
         <canvas
           :key="canvasKey"
@@ -522,6 +519,7 @@ import {
   gestureSide,
   arrowKeyDown,
   arrowKeyUp,
+  focusTakesArrows,
   isHorizontalSwipe,
   longPressRate,
   seekForDrag,
@@ -1205,9 +1203,12 @@ function onSeekKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onStageKeydown(event: KeyboardEvent): void {
-  const target = event.target as HTMLElement;
-  if (target.closest('button, select, input, a, .seek-bar')) return;
+// The keys are heard at the window, so they work as soon as the page
+// opens, without the stage taking the focus first. They leave the
+// focused element alone when that is a control or a text field, which
+// takes the arrows itself.
+function onPlayerKeydown(event: KeyboardEvent): void {
+  if (keyTargetTakesArrows()) return;
   if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
     event.preventDefault();
     const held = arrowKeyDown(heldArrowKeys, event.key, event.repeat, keyHoldBoost);
@@ -1250,10 +1251,14 @@ function onStageKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onStageKeyUp(event: KeyboardEvent): void {
+function onPlayerKeyUp(event: KeyboardEvent): void {
   if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
   event.preventDefault();
   if (arrowKeyUp(heldArrowKeys, event.key)) endKeyHoldSpeed();
+}
+
+function keyTargetTakesArrows(): boolean {
+  return focusTakesArrows(document.activeElement);
 }
 
 // endKeyHoldSpeed ends a held arrow's boost: a tap never boosted, a
@@ -1669,6 +1674,9 @@ function formatExternalSubtitleLabel(sub: ExternalSubtitle): string {
 onMounted(async () => {
   document.addEventListener('fullscreenchange', onFullscreenChange);
   window.addEventListener('pagehide', onPageHideFlush);
+  window.addEventListener('keydown', onPlayerKeydown);
+  window.addEventListener('keyup', onPlayerKeyUp);
+  window.addEventListener('blur', endKeyHoldSpeed);
   const missing = [...probePlaybackCapability().missing];
   if (missing.length === 0) {
     const workerWebGL2 = await probeWebGL2InWorker();
@@ -1697,6 +1705,9 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange);
   window.removeEventListener('pagehide', onPageHideFlush);
+  window.removeEventListener('keydown', onPlayerKeydown);
+  window.removeEventListener('keyup', onPlayerKeyUp);
+  window.removeEventListener('blur', endKeyHoldSpeed);
   clearTimeout(gestureTimer);
   clearTimeout(keyHoldTimer);
   void destroyBrowserPlayer(false);

@@ -89,6 +89,21 @@ export function arrowKeyDown(
   return held.size === 1 && !repeat ? 'seek' : 'hold';
 }
 
+/**
+ * Whether the focused element takes the arrow keys itself: a control
+ * or a text field does, and the player must leave its keys alone.
+ * False with nothing focused, or the page itself, so the arrows seek
+ * as soon as the page opens.
+ */
+export function focusTakesArrows(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  // By the attribute, walked up: the nearest editor says whether this
+  // element is edited, as isContentEditable would.
+  const editor = target.closest('[contenteditable]');
+  if (editor && editor.getAttribute('contenteditable') !== 'false') return true;
+  return Boolean(target.closest('button, select, input, a, textarea, .seek-bar'));
+}
+
 /** Arrow key released: true once no arrow is held, which ends a boost. */
 export function arrowKeyUp(held: Set<string>, key: string): boolean {
   held.delete(key);
