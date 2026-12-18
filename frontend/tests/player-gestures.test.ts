@@ -5,6 +5,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  arrowKeyDown,
+  arrowKeyUp,
   brightnessForDrag,
   exceedsTapThreshold,
   gestureSide,
@@ -96,6 +98,38 @@ describe('brightnessForDrag', () => {
   it('clamps to [MIN_BRIGHTNESS, 1]', () => {
     expect(brightnessForDrag(0.2, 400, 900)).toBe(MIN_BRIGHTNESS);
     expect(brightnessForDrag(0.9, 400, 0)).toBe(1);
+  });
+});
+
+describe('arrowKeyDown / arrowKeyUp', () => {
+  it('seeks once on the first press, then only holds', () => {
+    const held = new Set<string>();
+    expect(arrowKeyDown(held, 'ArrowRight', false, false)).toBe('seek');
+    // Auto-repeat of the key still held.
+    expect(arrowKeyDown(held, 'ArrowRight', true, false)).toBe('ignored');
+    expect(arrowKeyDown(held, 'ArrowRight', false, false)).toBe('ignored');
+  });
+
+  it('does not seek a repeat that is the first event seen', () => {
+    const held = new Set<string>();
+    // The stage took the focus mid-hold: the repeat seeks nothing.
+    expect(arrowKeyDown(held, 'ArrowLeft', true, false)).toBe('hold');
+  });
+
+  it('ignores presses while a boost is active', () => {
+    const held = new Set<string>();
+    expect(arrowKeyDown(held, 'ArrowRight', false, false)).toBe('seek');
+    expect(arrowKeyDown(held, 'ArrowLeft', false, true)).toBe('ignored');
+    expect(held.has('ArrowLeft')).toBe(false);
+  });
+
+  it('ends only when the last arrow is released', () => {
+    const held = new Set<string>();
+    arrowKeyDown(held, 'ArrowLeft', false, false);
+    expect(arrowKeyDown(held, 'ArrowRight', false, false)).toBe('hold');
+    expect(arrowKeyUp(held, 'ArrowLeft')).toBe(false);
+    expect(arrowKeyUp(held, 'ArrowRight')).toBe(true);
+    expect(arrowKeyUp(held, 'ArrowRight')).toBe(true);
   });
 });
 

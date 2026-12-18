@@ -72,6 +72,8 @@
         tabindex="0"
         @pointermove="pokeControls"
         @keydown="onStageKeydown"
+        @keyup="onStageKeyUp"
+        @blur="endKeyHoldSpeed"
       >
         <canvas
           :key="canvasKey"
@@ -518,6 +520,8 @@ import {
   brightnessForDrag,
   exceedsTapThreshold,
   gestureSide,
+  arrowKeyDown,
+  arrowKeyUp,
   isHorizontalSwipe,
   longPressRate,
   seekForDrag,
@@ -590,6 +594,12 @@ let gestureTimer: number | undefined;
 let gestureIndicatorTimer: number | undefined;
 let suppressNextClick = false;
 let rateBeforeLongPress = 1;
+// Arrow keys held on the stage: a tap seeks once, a hold past
+// LONG_PRESS_MS boosts the rate until every arrow is let go of. The
+// key's auto-repeat seeks nothing, or a hold would seek under it.
+let keyHoldTimer: number | undefined;
+let keyHoldBoost = false;
+const heldArrowKeys = new Set<string>();
 const externalBusy = ref(false);
 const isDesktop = isDesktopMode();
 const controlsVisible = ref(true);
@@ -1198,20 +1208,25 @@ function onSeekKeydown(event: KeyboardEvent): void {
 function onStageKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
   if (target.closest('button, select, input, a, .seek-bar')) return;
+  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+    event.preventDefault();
+    const held = arrowKeyDown(heldArrowKeys, event.key, event.repeat, keyHoldBoost);
+    if (held === 'ignored') return;
+    if (held === 'seek') void skipBy(event.key === 'ArrowRight' ? 10 : -10);
+    if (keyHoldTimer === undefined) {
+      keyHoldTimer = window.setTimeout(() => {
+        keyHoldTimer = undefined;
+        void enterKeyHoldSpeed();
+      }, LONG_PRESS_MS);
+    }
+    return;
+  }
 
   switch (event.key) {
     case ' ':
     case 'k':
       event.preventDefault();
       void togglePlayback();
-      break;
-    case 'ArrowRight':
-      event.preventDefault();
-      void skipBy(10);
-      break;
-    case 'ArrowLeft':
-      event.preventDefault();
-      void skipBy(-10);
       break;
     case 'ArrowUp':
       event.preventDefault();
@@ -1233,6 +1248,33 @@ function onStageKeydown(event: KeyboardEvent): void {
     default:
       break;
   }
+}
+
+function onStageKeyUp(event: KeyboardEvent): void {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+  event.preventDefault();
+  if (arrowKeyUp(heldArrowKeys, event.key)) endKeyHoldSpeed();
+}
+
+// endKeyHoldSpeed ends a held arrow's boost: a tap never boosted, a
+// hold's rate returns to what it was.
+function endKeyHoldSpeed(): void {
+  clearTimeout(keyHoldTimer);
+  keyHoldTimer = undefined;
+  heldArrowKeys.clear();
+  if (!keyHoldBoost) return;
+  keyHoldBoost = false;
+  void applyPlaybackRate(rateBeforeLongPress);
+  scheduleGestureIndicatorHide();
+}
+
+async function enterKeyHoldSpeed(): Promise<void> {
+  if (!browserPlayer || keyHoldBoost || heldArrowKeys.size === 0) return;
+  keyHoldBoost = true;
+  rateBeforeLongPress = rate.value;
+  const target = longPressRate(rate.value);
+  showGestureIndicator('speed', `${target}×`);
+  if (target !== rate.value) await applyPlaybackRate(target);
 }
 
 function applyVolume(nextVolume: number): void {
@@ -1656,7 +1698,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange);
   window.removeEventListener('pagehide', onPageHideFlush);
   clearTimeout(gestureTimer);
-  clearTimeout(gestureIndicatorTimer);
+  clearTimeout(keyHoldTimer);
   void destroyBrowserPlayer(false);
 });
 </script>

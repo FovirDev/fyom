@@ -72,6 +72,29 @@ export function brightnessForDrag(
   return Math.min(1, Math.max(MIN_BRIGHTNESS, next));
 }
 
+/**
+ * Arrow key pressed on the stage. The first arrow held seeks once; the
+ * key's auto-repeat and further arrows held seek nothing, so a hold
+ * seeks once and then only boosts. 'ignored' while a boost is active,
+ * or for a key already held.
+ */
+export function arrowKeyDown(
+  held: Set<string>,
+  key: string,
+  repeat: boolean,
+  boosting: boolean
+): 'ignored' | 'seek' | 'hold' {
+  if (boosting || held.has(key)) return 'ignored';
+  held.add(key);
+  return held.size === 1 && !repeat ? 'seek' : 'hold';
+}
+
+/** Arrow key released: true once no arrow is held, which ends a boost. */
+export function arrowKeyUp(held: Set<string>, key: string): boolean {
+  held.delete(key);
+  return held.size === 0;
+}
+
 /** Temporary long-press speed: double the current rate, floored at 2x, capped at 4x. */
 export function longPressRate(currentRate: number): number {
   if (!Number.isFinite(currentRate) || currentRate <= 0) return 2;
