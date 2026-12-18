@@ -31,6 +31,20 @@ var desktopRuntime *app.DesktopRuntime
 //go:embed tray.png
 var trayIcon []byte
 
+// appIcon is the application icon PNG (256x256), scaled from
+// build/appicon.png; it is the icon of every window.
+//
+//go:embed icon.png
+var appIcon []byte
+
+// setAppIcon gives every window the application icon, best-effort: a
+// platform that cannot take it keeps its default.
+func setAppIcon() {
+	if err := mygo.App.Dock.SetIcon(appIcon); err != nil {
+		log.Printf("set app icon: %v", err)
+	}
+}
+
 // desktopDebug enables per-request and page-load logging in desktop mode.
 var desktopDebug = os.Getenv("FYOM_DESKTOP_DEBUG") == "1" || os.Getenv("FYOM_DESKTOP_DEBUG") == "true"
 
@@ -70,6 +84,7 @@ func runNativeDesktop(rt *app.DesktopRuntime) error {
 	nativeApp := desktopui.NewApp(client.NewInProcess(rt.HTTPHandler()), desktopui.NewSecretsTokenStore())
 	nativeApp.SetPlaybackResolver(rt)
 	mygo.App.WhenReady(func() {
+		setAppIcon()
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "fyom",
 			Width:     1280,
@@ -145,6 +160,7 @@ func runDesktopWithRuntime(_ context.Context, rt *app.DesktopRuntime) error {
 	}
 
 	mygo.App.WhenReady(func() {
+		setAppIcon()
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:  "fyom",
 			Width:  1280,
