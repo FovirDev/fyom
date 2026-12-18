@@ -36,7 +36,6 @@ const PAGES = new Map([
   ['docs/static_asset_serving.md', '/docs/static_asset_serving'],
   ['docs/external-player-fallback.md', '/docs/external-player-fallback'],
   ['docs/playwright_test.md', '/docs/playwright_test'],
-  ['docs/e2e-debug-guide.md', '/docs/e2e-debug-guide'],
 ]);
 
 /** A URL Rspress left unresolved: not absolute, not a site route, not a fragment. */
