@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // blockingImportFS blocks the first ReadDir below the root until released

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fyom/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/config"
 )
 
 func TestRun_EmitsStartupDiagnostics(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // ── Test 4: episode primary_path is real file path, not double-nested ──

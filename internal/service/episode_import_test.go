@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // ── Multi-episode NFO fixture ─────────────────────────────────────────

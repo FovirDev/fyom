@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/pkg/errors"
 	"github.com/google/uuid"
 )
 

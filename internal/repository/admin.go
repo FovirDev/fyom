@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 // AdminStats holds aggregate system statistics for the admin dashboard.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 	"github.com/google/uuid"
 )
 

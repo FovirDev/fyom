@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/fyom/fyom/internal/middleware"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/middleware"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 func TestNormalizePreferredAudioLangs(t *testing.T) {

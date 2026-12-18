@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 // MediaListFilter describes the server-side filters for media listing.

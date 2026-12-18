@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 // ProviderRepository handles CRUD for provider configuration records.

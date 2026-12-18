@@ -13,15 +13,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fyom/fyom/internal/middleware"
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/pathguard"
-	"github.com/fyom/fyom/internal/playback"
-	"github.com/fyom/fyom/internal/provider"
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/internal/service"
-	"github.com/fyom/fyom/pkg/errors"
-	"github.com/fyom/fyom/pkg/response"
+	"github.com/fyom-org/fyom/internal/middleware"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/pathguard"
+	"github.com/fyom-org/fyom/internal/playback"
+	"github.com/fyom-org/fyom/internal/provider"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/service"
+	"github.com/fyom-org/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/pkg/response"
 )
 
 // ActorResponse represents a single actor/crew member in API responses.

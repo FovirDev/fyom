@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 const repairShowNFO = `<?xml version="1.0" encoding="UTF-8"?>

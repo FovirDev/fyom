@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 // ListVersions returns every version row belonging to a multi-version

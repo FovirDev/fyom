@@ -10,12 +10,12 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/desktop"
-	"github.com/fyom/fyom/internal/playback"
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/internal/server"
-	"github.com/fyom/fyom/internal/version"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/desktop"
+	"github.com/fyom-org/fyom/internal/playback"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/server"
+	"github.com/fyom-org/fyom/internal/version"
 )
 
 // DesktopRuntime holds the initialized application state for desktop mode.

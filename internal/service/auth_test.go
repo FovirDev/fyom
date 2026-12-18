@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

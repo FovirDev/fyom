@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/fyom/fyom/internal/version"
+	"github.com/fyom-org/fyom/internal/version"
 )
 
 const (

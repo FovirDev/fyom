@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/provider"
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/pkg/errors"
-	"github.com/fyom/fyom/pkg/response"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/provider"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/pkg/response"
 )
 
 // AdminProviderHandler handles CRUD for provider configuration.

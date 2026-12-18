@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 func openSecretTestDB(t *testing.T) *repository.DB {

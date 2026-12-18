@@ -13,11 +13,11 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	web "github.com/fyom/fyom/frontend"
-	"github.com/fyom/fyom/internal/app"
-	"github.com/fyom/fyom/internal/client"
-	"github.com/fyom/fyom/internal/desktop"
-	"github.com/fyom/fyom/internal/desktopui"
+	web "github.com/fyom-org/fyom/frontend"
+	"github.com/fyom-org/fyom/internal/app"
+	"github.com/fyom-org/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/desktop"
+	"github.com/fyom-org/fyom/internal/desktopui"
 )
 
 // desktopRuntime holds the runtime reference for the MyGo shutdown

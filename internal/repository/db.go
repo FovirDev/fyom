@@ -20,7 +20,7 @@ import (
 	// Register the modernc sqlite driver for database/sql.
 	_ "modernc.org/sqlite"
 
-	fyommigrations "github.com/fyom/fyom/migrations"
+	fyommigrations "github.com/fyom-org/fyom/migrations"
 )
 
 const (

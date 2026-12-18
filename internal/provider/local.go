@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/pkg/presign"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/pkg/presign"
 )
 
 // LocalProvider serves media from the local filesystem.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fyom/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/client"
 )
 
 // SupportedLocales are the locales the native UI ships.

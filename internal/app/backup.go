@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // BackupOptions holds one-shot backup mode settings.

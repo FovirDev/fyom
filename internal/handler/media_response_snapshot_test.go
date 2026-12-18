@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 	"github.com/stretchr/testify/require"
 )
 

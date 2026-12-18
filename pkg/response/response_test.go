@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	fyomerrors "github.com/fyom/fyom/pkg/errors"
+	fyomerrors "github.com/fyom-org/fyom/pkg/errors"
 )
 
 // decodeResponse is a small helper that reads the JSON body written by the

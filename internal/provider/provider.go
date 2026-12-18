@@ -6,7 +6,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 // Provider generates time-limited resource URLs for a specific storage backend.

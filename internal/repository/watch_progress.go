@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 // WatchProgress represents a user's playback position for a media item.

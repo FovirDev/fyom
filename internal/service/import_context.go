@@ -1,6 +1,6 @@
 package service
 
-import "github.com/fyom/fyom/internal/model"
+import "github.com/fyom-org/fyom/internal/model"
 
 // ImportEntityKind represents the semantic type of a media entity during classification.
 type ImportEntityKind string

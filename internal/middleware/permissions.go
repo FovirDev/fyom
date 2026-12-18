@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/pkg/errors"
-	"github.com/fyom/fyom/pkg/response"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/pkg/response"
 )
 
 const (

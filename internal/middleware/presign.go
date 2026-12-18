@@ -5,7 +5,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/fyom/fyom/pkg/presign"
+	"github.com/fyom-org/fyom/pkg/presign"
 )
 
 const (

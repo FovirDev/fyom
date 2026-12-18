@@ -12,10 +12,10 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/service"
-	"github.com/fyom/fyom/pkg/errors"
-	"github.com/fyom/fyom/pkg/response"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/service"
+	"github.com/fyom-org/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/pkg/response"
 )
 
 const (

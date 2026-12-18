@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/fyom/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/client"
 )
 
 type fakeAPI struct {

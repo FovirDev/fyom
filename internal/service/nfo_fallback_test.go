@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // ── Additional NFO fixtures for fallback tests ─────────────────────────

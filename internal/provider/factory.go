@@ -3,8 +3,8 @@ package provider
 import (
 	"fmt"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/pkg/presign"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/pkg/presign"
 )
 
 // FromRecord instantiates a Provider from a persisted ProviderRecord.

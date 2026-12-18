@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fyom/fyom/internal/app"
+	"github.com/fyom-org/fyom/internal/app"
 )
 
 // desktopRuntime holds the runtime reference for the MyGo shutdown path.

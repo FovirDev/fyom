@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/internal/service"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/service"
 )
 
 // RepairOptions controls the one-shot repair command (--mode repair).

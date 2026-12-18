@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fyom/fyom/internal/client"
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/playback"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/playback"
+	"github.com/fyom-org/fyom/internal/repository"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

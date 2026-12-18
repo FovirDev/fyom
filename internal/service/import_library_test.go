@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // ── Test: ImportLibrary returns correct summary ───────────────────────

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // ── NFO fixtures ──────────────────────────────────────────────────────

@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // legacyDefaultJWTSecret was the hardcoded fallback secret shipped in

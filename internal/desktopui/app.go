@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/fyom/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/client"
 )
 
 // API is the subset of the API client the native UI uses. Tests

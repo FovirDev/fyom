@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 func TestBeginLibraryImport_SingleFlight(t *testing.T) {

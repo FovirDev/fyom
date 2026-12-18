@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/fyom/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/client"
 )
 
 // Native OIDC sign-in: the desktop opens the IdP authorize URL in

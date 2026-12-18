@@ -9,11 +9,11 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/repository"
-	fyomserver "github.com/fyom/fyom/internal/server"
-	"github.com/fyom/fyom/internal/version"
-	"github.com/fyom/fyom/pkg/logger"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/repository"
+	fyomserver "github.com/fyom-org/fyom/internal/server"
+	"github.com/fyom-org/fyom/internal/version"
+	"github.com/fyom-org/fyom/pkg/logger"
 )
 
 // Run executes the application with the given options.

@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/internal/service"
-	"github.com/fyom/fyom/pkg/errors"
-	"github.com/fyom/fyom/pkg/locale"
-	"github.com/fyom/fyom/pkg/response"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/service"
+	"github.com/fyom-org/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/pkg/locale"
+	"github.com/fyom-org/fyom/pkg/response"
 )
 
 // SystemHandler handles system-level endpoints.

@@ -6,7 +6,7 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 // ensure io is used

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fyom/fyom/pkg/presign"
+	"github.com/fyom-org/fyom/pkg/presign"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

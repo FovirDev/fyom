@@ -8,12 +8,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fyom/fyom/internal/client"
-	"github.com/fyom/fyom/internal/playback"
-	"github.com/fyom/fyom/internal/provider"
-	"github.com/fyom/fyom/internal/repository"
-	"github.com/fyom/fyom/internal/service"
-	"github.com/fyom/fyom/pkg/presign"
+	"github.com/fyom-org/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/playback"
+	"github.com/fyom-org/fyom/internal/provider"
+	"github.com/fyom-org/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/service"
+	"github.com/fyom-org/fyom/pkg/presign"
 )
 
 // ResolvePlaybackSource returns the playable source for the embedded

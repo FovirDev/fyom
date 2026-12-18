@@ -20,9 +20,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/oauth2"
 
-	"github.com/fyom/fyom/internal/config"
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // OIDCService implements single-issuer OIDC login for fyom: provider

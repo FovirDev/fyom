@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/fyom/fyom/internal/app"
+	"github.com/fyom-org/fyom/internal/app"
 	"path/filepath"
 	"strings"
 )

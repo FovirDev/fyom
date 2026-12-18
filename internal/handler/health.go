@@ -3,8 +3,8 @@ package handler
 import (
 	"net/http"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/pkg/response"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/pkg/response"
 )
 
 // HealthHandler handles health check and version endpoints.

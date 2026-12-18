@@ -3,8 +3,8 @@ package middleware
 import (
 	"net/http"
 
-	"github.com/fyom/fyom/pkg/errors"
-	"github.com/fyom/fyom/pkg/response"
+	"github.com/fyom-org/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/pkg/response"
 )
 
 // ErrorHandler is a centralized error handling middleware.

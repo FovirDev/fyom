@@ -3,7 +3,7 @@ package repository
 import (
 	"testing"
 
-	"github.com/fyom/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/model"
 )
 
 func TestComputeJobProgress(t *testing.T) {

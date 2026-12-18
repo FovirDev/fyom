@@ -98,7 +98,7 @@ buildGoModule {
   ldflags = [
     "-s"
     "-w"
-    "-X github.com/fyom/fyom/internal/version.Version=${version}"
+    "-X github.com/fyom-org/fyom/internal/version.Version=${version}"
   ];
 
   subPackages = [ "cmd/fyom" ];

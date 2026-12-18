@@ -1,4 +1,4 @@
-module github.com/fyom/fyom
+module github.com/fyom-org/fyom
 
 go 1.27.3
 

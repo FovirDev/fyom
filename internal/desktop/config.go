@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fyom/fyom/internal/playback"
+	"github.com/fyom-org/fyom/internal/playback"
 )
 
 // Config is the desktop-local configuration (fyom-desktop.json). It is

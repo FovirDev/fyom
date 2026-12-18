@@ -17,7 +17,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/fyom/fyom/pkg/errors"
+	"github.com/fyom-org/fyom/pkg/errors"
 )
 
 // Response is the standard API response envelope.

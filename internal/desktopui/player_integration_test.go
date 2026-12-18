@@ -11,7 +11,7 @@ import (
 
 	mpvplayer "github.com/arixbit/mygo-player"
 	"github.com/egoist/mygo/ui"
-	"github.com/fyom/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/client"
 )
 
 // waitForTextReal waits on wall-clock time, not frame count: real

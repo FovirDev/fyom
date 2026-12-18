@@ -128,9 +128,9 @@ RUN --mount=type=cache,target=/root/.cache \
         -trimpath \
         -tags server \
         -ldflags "-s -w \
-          -X github.com/fyom/fyom/internal/version.Version=${VERSION} \
-          -X github.com/fyom/fyom/internal/version.Commit=${COMMIT} \
-          -X github.com/fyom/fyom/internal/version.BuildTime=${BUILD_TIME}" \
+          -X github.com/fyom-org/fyom/internal/version.Version=${VERSION} \
+          -X github.com/fyom-org/fyom/internal/version.Commit=${COMMIT} \
+          -X github.com/fyom-org/fyom/internal/version.BuildTime=${BUILD_TIME}" \
         -o dist/fyom \
         ./cmd/fyom; \
       test -x dist/fyom; \

@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
-	"github.com/fyom/fyom/internal/config"
+	"github.com/fyom-org/fyom/internal/config"
 )
 
 // StartupDiagnostics is the minimum runtime context emitted during startup.

@@ -10,7 +10,7 @@ import (
 	mpvplayer "github.com/arixbit/mygo-player"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/fyom/fyom/internal/client"
+	"github.com/fyom-org/fyom/internal/client"
 )
 
 // playerBundle bundles detail data with the resolved embedded-player

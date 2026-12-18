@@ -16,10 +16,10 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/fyom/fyom/internal/model"
-	"github.com/fyom/fyom/internal/pathguard"
-	"github.com/fyom/fyom/internal/provider"
-	"github.com/fyom/fyom/internal/repository"
+	"github.com/fyom-org/fyom/internal/model"
+	"github.com/fyom-org/fyom/internal/pathguard"
+	"github.com/fyom-org/fyom/internal/provider"
+	"github.com/fyom-org/fyom/internal/repository"
 )
 
 // Config is the desktop-local external player configuration.
