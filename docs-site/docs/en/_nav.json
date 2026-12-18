@@ -1,0 +1,15 @@
+[
+  {
+    "text": "Docs",
+    "link": "/docs/ARCHITECTURE",
+    "activeMatch": "^/docs/"
+  },
+  {
+    "text": "Roadmap",
+    "link": "/docs/ROADMAP"
+  },
+  {
+    "text": "Changelog",
+    "link": "/changelog"
+  }
+]

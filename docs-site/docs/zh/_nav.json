@@ -1,0 +1,15 @@
+[
+  {
+    "text": "文档",
+    "link": "/docs/ARCHITECTURE",
+    "activeMatch": "^/docs/"
+  },
+  {
+    "text": "路线图",
+    "link": "/docs/ROADMAP"
+  },
+  {
+    "text": "更新日志",
+    "link": "/changelog"
+  }
+]

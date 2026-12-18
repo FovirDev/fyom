@@ -1,0 +1,64 @@
+/* fyom brand: the same accent the web UI uses (frontend/src/style.css). */
+:root {
+  --rp-c-brand: #6c63ff;
+  --rp-c-brand-dark: #5a52e0;
+  --rp-c-brand-darker: #4a43c4;
+  --rp-c-brand-light: #8a83ff;
+  --rp-c-brand-lighter: #c9c5ff;
+  --rp-c-brand-tint: rgba(108, 99, 255, 0.12);
+}
+
+html:not(.dark) {
+  --rp-home-hero-secondary-color: #a99cff;
+  --rp-home-hero-title-bg: linear-gradient(
+    90deg,
+    var(--rp-c-brand-dark) 30%,
+    var(--rp-home-hero-secondary-color)
+  );
+  --rp-home-hero-button-bg: var(--rp-home-hero-title-bg);
+  --rp-home-background-bg:
+    radial-gradient(
+      80% 60% at 100% 0%,
+      rgba(138, 131, 255, 0.28) 0%,
+      rgba(255, 255, 255, 0) 70%
+    ),
+    radial-gradient(
+      70% 70% at 50% 0%,
+      rgba(108, 99, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    radial-gradient(
+      90% 70% at 0% 0%,
+      rgba(169, 156, 255, 0.35) 0%,
+      rgba(255, 255, 255, 0) 65%
+    ),
+    #fff;
+}
+
+html.dark {
+  --rp-home-hero-secondary-color: #a99cff;
+  --rp-home-hero-title-bg: linear-gradient(
+    90deg,
+    var(--rp-c-brand-light) 30%,
+    var(--rp-home-hero-secondary-color)
+  );
+  --rp-home-hero-button-bg: linear-gradient(90deg, #4a43c4, #6c63ff);
+  --rp-home-background-bg:
+    radial-gradient(
+      80% 60% at 100% 0%,
+      rgba(138, 131, 255, 0.45) 0%,
+      rgba(108, 99, 255, 0.15) 40%,
+      rgba(16, 16, 24, 0) 75%
+    ),
+    radial-gradient(
+      70% 70% at 50% 0%,
+      rgba(108, 99, 255, 0.3) 0%,
+      rgba(16, 16, 24, 0) 60%
+    ),
+    radial-gradient(
+      90% 70% at 0% 0%,
+      rgba(169, 156, 255, 0.25) 0%,
+      rgba(16, 16, 24, 0) 65%
+    ),
+    #101018;
+}

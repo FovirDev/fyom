@@ -1,0 +1,23 @@
+[
+  {
+    "label": "Overview",
+    "type": "section-header"
+  },
+  "ARCHITECTURE",
+  "ROADMAP",
+  {
+    "label": "Guides",
+    "type": "section-header"
+  },
+  "desktop-config",
+  "i18n",
+  "security-library-access",
+  "static_asset_serving",
+  "external-player-fallback",
+  {
+    "label": "Testing",
+    "type": "section-header"
+  },
+  "playwright_test",
+  "e2e-debug-guide"
+]

@@ -1,0 +1,15 @@
+[
+  {
+    "text": "ドキュメント",
+    "link": "/docs/ARCHITECTURE",
+    "activeMatch": "^/docs/"
+  },
+  {
+    "text": "ロードマップ",
+    "link": "/docs/ROADMAP"
+  },
+  {
+    "text": "更新履歴",
+    "link": "/changelog"
+  }
+]
